@@ -32,7 +32,6 @@ static void drawSleepGraphics(bool leftSide, uint32_t now);
 static void drawSleepRequestGraphics(bool leftSide, uint32_t now);
 static uint16_t getRingColor();
 static float getRingPulseAmount(uint32_t now);
-static void drawProgressRing(uint32_t now);
 static void drawCompletionSparkles(bool leftSide, uint32_t now);
 static void drawChickenDrumstick(int cx, int cy, float phase);
 static void drawHungerFoodOverlay(bool leftSide, uint32_t now);
@@ -40,8 +39,7 @@ static void drawPetRequestHeart(int cx, int cy, int size, uint16_t color);
 static void drawPetRequestParen(int cx, int cy, int span, bool leftSide, uint16_t color);
 static void drawPetRequestOverlay(bool leftSide, uint32_t now);
 static void drawFantasyEye(bool leftSide, uint32_t now);
-static void pushLeft();
-static void pushRight();
+
 
 #if TANDO_SOFT_SPI
 static Adafruit_GC9A01A leftDisplay(LEFT_CS, LEFT_DC, TFT_MOSI, TFT_SCLK, LEFT_RST, -1);
@@ -904,8 +902,8 @@ void drawSleepGraphics(bool leftSide, uint32_t now) {
 
   uint16_t c = blend565(C_SLEEP_Z, C_WHITE, 0.15f + 0.15f * sinf(now * 0.006f));
 
-  drawZSymbol(142, 58 - (int)floatY, 10, c);
-  drawZSymbol(160, 38 - (int)(floatY * 0.7f), 7, c);
+  drawZSymbol(SCREEN_CX + 42, SCREEN_CY - 42 - (int)floatY, 10, c);
+  drawZSymbol(SCREEN_CX + 60, SCREEN_CY - 62 - (int)(floatY * 0.7f), 7, c);
 }
 
 void drawSleepRequestGraphics(bool leftSide, uint32_t now) {
@@ -918,8 +916,8 @@ void drawSleepRequestGraphics(bool leftSide, uint32_t now) {
   int drift = (int)((sinf(t * 1.35f) + 1.0f) * 2.0f);
   uint16_t c = blend565(C_SLEEP_Z, C_WHITE, 0.06f + 0.10f * (0.5f + 0.5f * sinf(t * 1.35f)));
 
-  drawZSymbol(158, 57 - drift, 6, c);
-  drawZSymbol(170, 44 - drift, 4, blend565(c, C_BLACK, 0.20f));
+  drawZSymbol(SCREEN_CX + 58, SCREEN_CY - 43 - drift, 6, c);
+  drawZSymbol(SCREEN_CX + 70, SCREEN_CY - 56 - drift, 4, blend565(c, C_BLACK, 0.20f));
 }
 
 uint16_t getRingColor() {
@@ -940,55 +938,42 @@ float getRingPulseAmount(uint32_t now) {
   return sinf(p * PI);
 }
 
-void drawProgressRing(uint32_t now) {
-  const int segments = 120;      // 3 degrees per segment
-  const float segmentDeg = 360.0f / (float)segments;
-  const float radius = 96.0f;
-  const float centerX = 100.0f;
-  const float centerY = 100.0f;
+// A zero width denotes a hidden ring, including during wake and unlock.
+struct RingStyle {
+  uint16_t color;
+  uint8_t credits;
+  uint8_t width;
+};
 
-  float progress = (float)visualCredits / (float)TOTAL_VISUAL_CREDITS;
-  progress = clamp01(progress);
+static RingStyle ringStyle(uint32_t now) {
+  if (reaction != R_NONE) return {};
+  const float pulse = getRingPulseAmount(now);
+  return {blend565(getRingColor(), C_WHITE, pulse * 0.55f),
+          visualCredits, uint8_t(pulse > 0.35f ? 4 : 3)};
+}
 
-  // Symmetric fill: start at 12 o'clock and grow equally to the left and right.
-  // At 50%, 90 degrees are filled on each side. At 100%, the ring is complete.
-  float halfSpanDeg = progress * 180.0f;
+static void drawProgressRing(const RingStyle &style) {
+  if (!style.width) return;
+  static_assert(FRAME_W == FRAME_H && FRAME_W % 2 == 0, "Round display geometry");
+  constexpr int outer = SCREEN_CX - RING_INSET;
+  const int inner = outer - style.width;
+  const float cutoff = cosf(PI * style.credits / TOTAL_VISUAL_CREDITS);
 
-  float pulse = getRingPulseAmount(now);
-  uint16_t ringColor = blend565(getRingColor(), C_WHITE, pulse * 0.55f);
-
-  int thickness = 3;
-  if (pulse > 0.35f) thickness = 4;
-
-  for (int i = 0; i < segments; i++) {
-    float startDeg = -90.0f + i * segmentDeg;
-    float endDeg = startDeg + segmentDeg;
-    float midDeg = startDeg + segmentDeg * 0.5f;
-
-    float a1 = startDeg * DEG_TO_RAD;
-    float a2 = endDeg * DEG_TO_RAD;
-
-    // Thin dark track.
-    int tx1 = (int)(centerX + cosf(a1) * radius);
-    int ty1 = (int)(centerY + sinf(a1) * radius);
-    int tx2 = (int)(centerX + cosf(a2) * radius);
-    int ty2 = (int)(centerY + sinf(a2) * radius);
-    frame.drawLine(tx1, ty1, tx2, ty2, C_RING_TRACK);
-
-    // Angular distance from the 12 o'clock origin, normalized to -180..+180.
-    float delta = midDeg - (-90.0f);
-    while (delta > 180.0f) delta -= 360.0f;
-    while (delta < -180.0f) delta += 360.0f;
-
-    if (fabsf(delta) <= halfSpanDeg) {
-      for (int t = 0; t < thickness; t++) {
-        float r = radius - (float)t;
-        int x1 = (int)(centerX + cosf(a1) * r);
-        int y1 = (int)(centerY + sinf(a1) * r);
-        int x2 = (int)(centerX + cosf(a2) * r);
-        int y2 = (int)(centerY + sinf(a2) * r);
-        frame.drawLine(x1, y1, x2, y2, ringColor);
-      }
+  // Pixel centers straddle the physical center. Visit only the annulus and
+  // mirror each pixel so both arcs meet at noon and finish at six o'clock.
+  for (int y = RING_INSET; y < FRAME_H - RING_INSET; ++y) {
+    const float up = SCREEN_CY - y - 0.5f;
+    const float innerSq = inner * inner - up * up;
+    const int first = innerSq > 0 ? int(sqrtf(innerSq) + 0.5f) : 0;
+    const int end = int(sqrtf(outer * outer - up * up) + 0.5f);
+    for (int i = first; i < end; ++i) {
+      const float dx = i + 0.5f;
+      const float radius = sqrtf(dx * dx + up * up);
+      const bool filled = up >= cutoff * radius;
+      if (!filled && radius < outer - 1) continue;
+      const uint16_t color = filled ? style.color : C_RING_TRACK;
+      frame.drawPixel(SCREEN_CX - 1 - i, y, color);
+      frame.drawPixel(SCREEN_CX + i, y, color);
     }
   }
 }
@@ -1029,7 +1014,7 @@ void drawChickenDrumstick(int cx, int cy, float phase) {
   frame.fillTriangle(cx - 13, cy + 1, cx + 10, cy - 16, cx + 12, cy + 7, meat);
   frame.fillCircle(cx - 4, cy - 10, 4, meatHi);
 
-  // Bone shaft. Multiple lines make it readable at 200x200.
+  // Bone shaft. Multiple lines make it readable in the animated area.
   for (int o = -2; o <= 2; o++) {
     frame.drawLine(cx + 7, cy + 5 + o, cx + 25, cy + 15 + o, bone);
   }
@@ -1048,17 +1033,17 @@ void drawHungerFoodOverlay(bool leftSide, uint32_t now) {
   float phase = (float)elapsed / 1000.0f;
 
   // Keep the cue low enough not to replace the eye, but high enough to stay
-  // inside the 200x200 canvas and inside the progress ring.
+  // inside the 200x200 animated area and inside the progress ring.
   // Same Hunger cue on both displays, as requested.
   // A tiny phase offset prevents the pair from looking mechanically mirrored.
   float displayPhase = phase + (leftSide ? 0.0f : 0.18f);
-  drawChickenDrumstick(100, 164, displayPhase);
+  drawChickenDrumstick(SCREEN_CX, SCREEN_CY + 64, displayPhase);
 
   // Small attention pulse under the icon, still below the eye.
   float pulse = 0.5f + 0.5f * sinf(phase * 4.5f);
   uint16_t cue = blend565(getRingColor(), C_WHITE, 0.25f + pulse * 0.30f);
   int r = 2 + (int)(pulse * 2.0f);
-  frame.fillCircle(100, 188, r, cue);
+  frame.fillCircle(SCREEN_CX, SCREEN_CY + 88, r, cue);
 }
 
 void drawPetRequestHeart(int cx, int cy, int size, uint16_t color) {
@@ -1109,8 +1094,8 @@ void drawPetRequestOverlay(bool leftSide, uint32_t now) {
   uint16_t innerColor = blend565(C_BLUSH, C_WHITE, 0.10f + innerWave * 0.55f);
   uint16_t outerColor = blend565(C_BLUSH, C_WHITE, 0.05f + outerWave * 0.45f);
 
-  const int cx = 100;
-  const int cy = 164;
+  const int cx = SCREEN_CX;
+  const int cy = SCREEN_CY + 64;
 
   drawPetRequestHeart(cx, cy, heartSize, heartColor);
 
@@ -1230,8 +1215,8 @@ void drawFantasyEye(bool leftSide, uint32_t now) {
     frame.fillRect(ix - 2, iy + ih - cover, iw + 4, cover + 4, C_BLACK);
 
     if (happyBlend > 0.50f) {
-      int bx = leftSide ? 35 : 165;
-      frame.fillCircle(bx, 132, 4, C_BLUSH);
+      int bx = SCREEN_CX + (leftSide ? -65 : 65);
+      frame.fillCircle(bx, SCREEN_CY + 32, 4, C_BLUSH);
     }
   }
 
@@ -1247,10 +1232,10 @@ void drawFantasyEye(bool leftSide, uint32_t now) {
 
     float petStrength = petIn * petOut;
     if (petStrength > 0.15f) {
-      int bx = leftSide ? 34 : 166;
+      int bx = SCREEN_CX + (leftSide ? -66 : 66);
       int blushR = (petStrength > 0.70f) ? 5 : 4;
-      frame.fillCircle(bx, 132, blushR, C_BLUSH);
-      frame.fillCircle(bx + (leftSide ? 8 : -8), 135, 2, C_BLUSH);
+      frame.fillCircle(bx, SCREEN_CY + 32, blushR, C_BLUSH);
+      frame.fillCircle(bx + (leftSide ? 8 : -8), SCREEN_CY + 35, 2, C_BLUSH);
 
       // Sparkle is on the inner/top side of each eye, reinforcing the
       // "looking up at you" expression.
@@ -1264,22 +1249,29 @@ void drawFantasyEye(bool leftSide, uint32_t now) {
 
 }
 
-void pushLeft() {
-  uint16_t *buffer = frame.getBuffer();
-
-  leftDisplay.startWrite();
-  leftDisplay.setAddrWindow(FRAME_X, FRAME_Y, FRAME_W, FRAME_H);
-  leftDisplay.writePixels(buffer, FRAME_W * FRAME_H);
-  leftDisplay.endWrite();
-}
-
-void pushRight() {
-  uint16_t *buffer = frame.getBuffer();
-
-  rightDisplay.startWrite();
-  rightDisplay.setAddrWindow(FRAME_X, FRAME_Y, FRAME_W, FRAME_H);
-  rightDisplay.writePixels(buffer, FRAME_W * FRAME_H);
-  rightDisplay.endWrite();
+static void pushFrame(bool leftSide, const RingStyle &ring) {
+  // The two displays retain their own outer pixels. Refresh the full panel
+  // on any ring transition, including hiding it and ending a pulse.
+  static RingStyle previous[2] = {};
+  RingStyle &last = previous[leftSide ? 0 : 1];
+  const bool changed = ring.width != last.width || ring.color != last.color ||
+                       ring.credits != last.credits;
+  Adafruit_GC9A01A &display = leftSide ? leftDisplay : rightDisplay;
+  uint16_t *pixels = frame.getBuffer();
+  display.startWrite();
+  if (changed) {
+    display.setAddrWindow(0, 0, FRAME_W, FRAME_H);
+    display.writePixels(pixels, FRAME_W * FRAME_H);
+  } else {
+    constexpr int width = FRAME_W - 2 * FACE_MARGIN;
+    constexpr int height = FRAME_H - 2 * FACE_MARGIN;
+    display.setAddrWindow(FACE_MARGIN, FACE_MARGIN, width, height);
+    for (int y = FACE_MARGIN; y < FRAME_H - FACE_MARGIN; ++y) {
+      display.writePixels(pixels + y * FRAME_W + FACE_MARGIN, width);
+    }
+  }
+  display.endWrite();
+  last = ring;
 }
 
 void renderDisplay(bool leftSide, uint32_t now) {
@@ -1300,17 +1292,9 @@ void renderDisplay(bool leftSide, uint32_t now) {
     drawPetRequestOverlay(leftSide, now);
   }
 
-  // During an actual reaction, show only that reaction's eye/graphics.
-  // The persistent Progress Ring returns immediately after the reaction ends.
-  if (reaction == R_NONE) {
-    drawProgressRing(now);
-  }
-
-  if (leftSide) {
-    pushLeft();
-  } else {
-    pushRight();
-  }
+  const RingStyle ring = ringStyle(now);
+  drawProgressRing(ring);
+  pushFrame(leftSide, ring);
 }
 
 void setupEyes() {
@@ -1382,5 +1366,6 @@ void setupEyes() {
   leftDisplay.setSPISpeed(TFT_DRAW_HZ);
   rightDisplay.setSPISpeed(TFT_DRAW_HZ);
 #endif
+  Serial.printf("EYES canvas=%dx%d ring inset=%d px\n", FRAME_W, FRAME_H, RING_INSET);
   Serial.println("EYES init and clear sent (no display readback)");
 }

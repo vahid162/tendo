@@ -2,6 +2,12 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.11.0-rc.4
+
+- Place the symmetric progress ring one pixel inside the 240×240 display edge. Draw a continuous track with a three-pixel fill that expands inward during a pulse.
+- Update the full panel on ring changes and keep steady transfers at 200×200 per eye. The shared RGB565 canvas uses 115,200 bytes, up from 80,000.
+- Preserve eye and overlay positions, idle travel, reaction visibility, touch timing, tag mappings and saved progress.
+
 ## v0.11.0-rc.3
 
 - Widen idle and automatic look-around targets without changing cadence, PET pose or the two-display renderer.

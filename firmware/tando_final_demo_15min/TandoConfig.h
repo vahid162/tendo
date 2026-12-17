@@ -22,10 +22,10 @@ const uint32_t TFT_DRAW_HZ = 40000000;
 #define RFID_SS     13
 #define RFID_RST    14
 #define REACTION_LED_PIN 21
-#define FRAME_W 200
-#define FRAME_H 200
-#define FRAME_X 20
-#define FRAME_Y 20
+constexpr int FRAME_W = 240;
+constexpr int FRAME_H = 240;
+constexpr int RING_INSET = 1;
+constexpr int FACE_MARGIN = 20;  // Only the central 200x200 animates between ring changes.
 
 // RFID identities; keep these synchronized with the physical tags.
 const byte FOOD1_UID[] = { 0xD6, 0x68, 0x15, 0xAA };
@@ -36,9 +36,9 @@ const byte SLEEP_UID[] = { 0xD3, 0x26, 0x56, 0x09 };
 const byte SLEEP_UID_SIZE = sizeof(SLEEP_UID);
 
 // Shared eye-canvas geometry.
-const float SCREEN_CX = 100.0f;
-const float SCREEN_CY = 100.0f;
-const float EYE_BASE_Y = 96.0f;
+constexpr int SCREEN_CX = FRAME_W / 2;
+constexpr int SCREEN_CY = FRAME_H / 2;
+constexpr int EYE_BASE_Y = SCREEN_CY - 4;
 
 // Demo time and SLEEP thresholds use Active Demo Time.
 const uint32_t STAGE_MS = 10UL * 60UL * 1000UL;
