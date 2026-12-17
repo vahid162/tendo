@@ -2,7 +2,6 @@
 
 #include "TandoTypes.h"
 
-bool recalibrateMpr121(uint32_t now);
-void printMprDiagnostics();
+void printTouchDiagnostics(uint32_t now);
 void updateTouch(uint32_t now);
 void setupTouch();

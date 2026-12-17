@@ -2,6 +2,15 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.11.0-rc.2
+
+- Added momentary active-high TTP223 sensing on GPIO8 with 50 ms debounce, a 1000 ms hold, a release latch, an 800 ms event interval and sleep protection. Removed the MPR121 startup dependency. GPIO9 is free.
+- Map D6 68 15 AA and A6 F1 49 AA to FOOD 1 and FOOD 2, and D3 26 56 09 to SLEEP. Replace the previous three UIDs.
+- Added digital touch diagnostics on t. Removed the old calibration command.
+- Separated the 1 MHz display initialization from 40 MHz rendering. Added optional software SPI. Kept the eye renderer, reaction logic, timing, RFID and LED behavior.
+- Retained the v5 record format. If the main namespace has a nonzero incompatible version, use tandoTTPv5 to preserve the old record.
+- Target ESP32-S3 with Arduino-ESP32 4.0.0. Verify both displays, touch and all three tag roles after flashing.
+
 ## v0.10.0-rc.11
 
 Moved the firmware into a dedicated Arduino Sketch folder.

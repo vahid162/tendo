@@ -426,7 +426,7 @@ compiled successfully
 works on ESP32-S3
 hardware tested
 RFID confirmed
-MPR121 calibrated
+TTP223 hold verified
 ```
 
 unless that step was actually performed.
@@ -472,7 +472,7 @@ The current project is based on:
 
 - ESP32-S3
 - 2 × GC9A01 round TFT displays
-- MPR121 capacitive touch controller
+- TTP223 momentary active-HIGH digital touch module
 - RC522 RFID reader
 - reaction LED on GPIO21
 - ESP32 Preferences / NVS
@@ -498,12 +498,9 @@ RIGHT CS  = GPIO16
 RIGHT RST = GPIO17
 ```
 
-### MPR121
+### TTP223
 
-```text
-SDA = GPIO8
-SCL = GPIO9
-```
+I/O = GPIO8. GPIO9 is unused.
 
 ### RC522
 
@@ -526,9 +523,9 @@ PWM = GPIO21
 ## 18. Current RFID Map
 
 ```text
-FOOD 1 = 96 2B CD AB
-FOOD 2 = F6 33 11 AA
-SLEEP  = C6 34 BD AA
+FOOD 1 = D6 68 15 AA
+FOOD 2 = A6 F1 49 AA
+SLEEP  = D3 26 56 09
 ```
 
 Do not change these values unless explicitly requested.
@@ -537,28 +534,7 @@ Do not change these values unless explicitly requested.
 
 ## 19. Current PET Rules
 
-The current PET hardware A/B configuration uses widely separated MPR121 electrodes E0, E6, and E11.
-
-Core behavior:
-
-- one electrode alone must not trigger PET
-- any two or all three of E0/E6/E11 currently reported `YES` by MPR121 must qualify as PET after only the short 20 ms stability confirmation
-- PET qualification is based on the live current 2-of-3 touch count, not accumulated one-second session time or historical pad order
-- after one PET trigger, the same continuous >=2-pad hold is latched to prevent rapid retriggering
-- re-arm occurs after the live touch count stays below two for 220 ms; one residual/stuck `YES` electrode must never deadlock PET
-- do not reintroduce `fullRelease`, stale-session, or residual `startBlockedMask` gating into PET qualification unless explicitly requested and validated on hardware
-- direct electrical contact with the electrode is not required; capacitive sensing through the enclosure is intended
-- PET must not trigger while the persistent SLEEP state is active
-- a valid PET event must not disappear just because another short visual reaction is running
-
-Current MPR121 thresholds are documented in the firmware and README and must be kept synchronized.
-- Current hardware evidence favors the rc.3-style MPR121 startup path; do not reintroduce the rc.4 delayed startup / `ECR=0x83` experiment or rc.5 touched-filter writes without new measurements. Recalibration is manual-only for now so a real hand cannot accidentally become part of an automatic baseline reset.
-- PET electrode mapping is currently E0/E6/E11 as a hardware A/B experiment. Keep firmware masks, diagnostics, README, and physical wiring synchronized when changing electrode channels.
-
-Do not tune MPR121 thresholds blindly. Prefer real baseline / filtered / delta measurements from the actual hardware.
-
----
-
+Use a momentary active-high TTP223 on GPIO8. Require 50 ms stability and a 1000 ms hold. Latch a single event per contact. Debounce release independently of the 800 ms cooldown. Block during sleep and pending sleep. A hold at boot or across sleep requires release. Preserve queued PET behavior.
 
 ## 19A. Stage-Aware Care Request Scheduler
 
@@ -706,9 +682,11 @@ Current generic autonomous personality rules:
 
 ## 22. NVS Rules
 
+Preserve an incompatible nonzero tandoDemo version by using tandoTTPv5. Keep the v5 layout unchanged.
+
 Persistent state includes demo timing, progress, and additive Care Request Stage/count fields.
 
-NVS state version 5 intentionally resets version 4 data because v4 could
+Never import version 4 progress into version 5 because v4 could
 synthesize missing SLEEP credits at a Stage boundary/Completion, which cannot
 be safely reinterpreted under the real-SLEEP-only credit contract.
 

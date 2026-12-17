@@ -2,7 +2,7 @@
 
 #include <Arduino.h>
 
-// Hardware and timing values preserved from the monolithic sketch.
+// GC9A01 displays share clock and data only.
 #define TFT_SCLK    4
 #define TFT_MOSI    5
 #define LEFT_DC     6
@@ -11,8 +11,11 @@
 #define RIGHT_DC    18
 #define RIGHT_CS    16
 #define RIGHT_RST   17
-#define MPR_SDA     8
-#define MPR_SCL     9
+// Set to 1 only if the independent test works in software SPI mode alone.
+#define TANDO_SOFT_SPI 0
+const uint32_t TFT_INIT_HZ = 1000000;
+const uint32_t TFT_DRAW_HZ = 40000000;
+#define TOUCH_PIN   8
 #define RFID_SCK    10
 #define RFID_MISO   11
 #define RFID_MOSI   12
@@ -25,11 +28,11 @@
 #define FRAME_Y 20
 
 // RFID identities; keep these synchronized with the physical tags.
-const byte FOOD1_UID[] = { 0x96, 0x2B, 0xCD, 0xAB };
+const byte FOOD1_UID[] = { 0xD6, 0x68, 0x15, 0xAA };
 const byte FOOD1_UID_SIZE = sizeof(FOOD1_UID);
-const byte FOOD2_UID[] = { 0xF6, 0x33, 0x11, 0xAA };
+const byte FOOD2_UID[] = { 0xA6, 0xF1, 0x49, 0xAA };
 const byte FOOD2_UID_SIZE = sizeof(FOOD2_UID);
-const byte SLEEP_UID[] = { 0xC6, 0x34, 0xBD, 0xAA };
+const byte SLEEP_UID[] = { 0xD3, 0x26, 0x56, 0x09 };
 const byte SLEEP_UID_SIZE = sizeof(SLEEP_UID);
 
 // Shared eye-canvas geometry.
@@ -104,21 +107,10 @@ const uint32_t CARE_REQUEST_COLLISION_DEFER_MIN_MS = 3UL * 1000UL;
 const uint32_t CARE_REQUEST_COLLISION_DEFER_MAX_MS = 8UL * 1000UL;
 const uint32_t CARE_REQUEST_VISUAL_COOLDOWN_MS = 5UL * 1000UL;
 
-// MPR121 channels, thresholds, and PET timing; preserve measured settings.
-const uint8_t PET_ELECTRODE_COUNT = 3;
-const uint8_t PET_ELECTRODES[PET_ELECTRODE_COUNT] = { 0, 6, 11 };
-const uint16_t PET_E0_MASK  = (1U << 0);
-const uint16_t PET_E6_MASK  = (1U << 6);
-const uint16_t PET_E11_MASK = (1U << 11);
-const uint16_t PET_ALL_MASK = PET_E0_MASK | PET_E6_MASK | PET_E11_MASK;
-const uint16_t PET_ELECTRODE_MASKS[PET_ELECTRODE_COUNT] = {
-  PET_E0_MASK, PET_E6_MASK, PET_E11_MASK
-};
-const uint8_t MPR_TOUCH_THRESHOLD = 6;
-const uint8_t MPR_RELEASE_THRESHOLD = 3;
-const uint32_t PET_TWO_PAD_CONFIRM_MS = 20;
-const uint32_t PET_REARM_CLEAR_MS = 220;
-const uint32_t PET_EVENT_REFRACTORY_MS = 800;
+// TTP223 in momentary, active-HIGH mode. All times are in milliseconds.
+const uint32_t PET_MIN_MS = 1000;
+const uint32_t DEBOUNCE_MS = 50;
+const uint32_t COOLDOWN_MS = 800;
 
 // RFID removal debounce and main-loop polling intervals.
 const uint32_t RFID_REARM_MS = 500;

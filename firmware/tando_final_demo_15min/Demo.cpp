@@ -498,6 +498,20 @@ void setupDemoStorage() {
     while (true) delay(1000);
   }
 
+  // The old 15-minute sketch stores a different progress format. Keep the
+  // original namespace intact on those boards.
+  const uint32_t storedVersion = prefs.getUInt("ver", 0);
+  if (storedVersion != 0 && storedVersion != NVS_STATE_VERSION) {
+    prefs.end();
+    Serial.printf("NVS: preserving tandoDemo v%lu, using tandoTTPv5\n",
+                  (unsigned long)storedVersion);
+    if (!prefs.begin("tandoTTPv5", false)) {
+      Serial.println("FATAL: cannot open tandoTTPv5");
+      while (true) delay(1000);
+    }
+  } else {
+    Serial.println("NVS: using tandoDemo");
+  }
   loadPersistentState();
 }
 

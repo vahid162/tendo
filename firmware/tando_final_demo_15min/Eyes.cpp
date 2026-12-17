@@ -43,6 +43,10 @@ static void drawFantasyEye(bool leftSide, uint32_t now);
 static void pushLeft();
 static void pushRight();
 
+#if TANDO_SOFT_SPI
+static Adafruit_GC9A01A leftDisplay(LEFT_CS, LEFT_DC, TFT_MOSI, TFT_SCLK, LEFT_RST, -1);
+static Adafruit_GC9A01A rightDisplay(RIGHT_CS, RIGHT_DC, TFT_MOSI, TFT_SCLK, RIGHT_RST, -1);
+#else
 static SPIClass displaySPI(HSPI);
 static Adafruit_GC9A01A leftDisplay(
   &displaySPI,
@@ -56,6 +60,7 @@ static Adafruit_GC9A01A rightDisplay(
   RIGHT_CS,
   RIGHT_RST
 );
+#endif
 static GFXcanvas16 frame(FRAME_W, FRAME_H);
 static uint16_t C_BLACK;
 static uint16_t C_WHITE;
@@ -1333,11 +1338,29 @@ void setupEyes() {
   digitalWrite(LEFT_CS, HIGH);
   digitalWrite(RIGHT_CS, HIGH);
 
-  displaySPI.begin(TFT_SCLK, -1, TFT_MOSI, -1);
-
-  leftDisplay.begin(40000000);
-  rightDisplay.begin(40000000);
+  pinMode(LEFT_RST, OUTPUT);
+  digitalWrite(LEFT_RST, HIGH);
+  pinMode(RIGHT_RST, OUTPUT);
+  digitalWrite(RIGHT_RST, HIGH);
+  Serial.printf("GC9A01 CLK=%d DATA=%d | L DC/CS/RST=%d/%d/%d R=%d/%d/%d\n",
+                TFT_SCLK, TFT_MOSI, LEFT_DC, LEFT_CS, LEFT_RST, RIGHT_DC, RIGHT_CS, RIGHT_RST);
+#if TANDO_SOFT_SPI
+  Serial.println("EYES software SPI (diagnostic mode)");
+#else
+  if (!displaySPI.begin(TFT_SCLK, -1, TFT_MOSI, -1)) {
+    while (true) {
+      Serial.println("FATAL: display HSPI pin setup failed");
+      delay(2000);
+    }
+  }
+  Serial.printf("EYES HSPI init=%lu draw=%lu Hz\n", (unsigned long)TFT_INIT_HZ,
+                (unsigned long)TFT_DRAW_HZ);
+#endif
+  Serial.println("EYES init LEFT");
+  leftDisplay.begin(TFT_INIT_HZ);
   leftDisplay.setRotation(0);
+  Serial.println("EYES init RIGHT");
+  rightDisplay.begin(TFT_INIT_HZ);
   rightDisplay.setRotation(0);
 
   // ----------------------------------------------------------
@@ -1363,5 +1386,9 @@ void setupEyes() {
   leftDisplay.fillScreen(C_BLACK);
   rightDisplay.fillScreen(C_BLACK);
 
-  Serial.println("EYES READY");
+#if !TANDO_SOFT_SPI
+  leftDisplay.setSPISpeed(TFT_DRAW_HZ);
+  rightDisplay.setSPISpeed(TFT_DRAW_HZ);
+#endif
+  Serial.println("EYES init and clear sent (no display readback)");
 }

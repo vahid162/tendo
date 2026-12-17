@@ -10,9 +10,9 @@
 #include "SerialCommands.h"
 
 #define TANDO_VERSION_MAJOR 0
-#define TANDO_VERSION_MINOR 10
+#define TANDO_VERSION_MINOR 11
 #define TANDO_VERSION_PATCH 0
-#define TANDO_VERSION "0.10.0-rc.11"
+#define TANDO_VERSION "0.11.0-rc.2"
 
 // Tando firmware entry point; subsystem state is owned by its modules.
 uint32_t lastFrame = 0;
@@ -23,6 +23,8 @@ uint32_t previousFrameTime = 0;
 void setup() {
   Serial.begin(115200);
   delay(500);
+  Serial.println("TANDO PRE-RELEASE v" TANDO_VERSION " | TTP223");
+  Serial.printf("ESP reset reason=%d\n", (int)esp_reset_reason());
 
   randomSeed((uint32_t)esp_random());
 
@@ -51,13 +53,13 @@ void setup() {
   Serial.println(TANDO_VERSION);
   Serial.println("TANDO FINAL 30-MIN DEMO READY");
   Serial.println("No cat | 2 Food Tags | Persistent Sleep Tag State");
-  Serial.println("Interaction Manager + 2-of-3 Capacitive Pet + Progress Ring + NVS + LED Pulse");
+  Serial.println("Interaction Manager + TTP223 PET + Progress Ring + NVS + LED Pulse");
   Serial.println("============================================");
 
   Serial.println("RFID MAP:");
-  Serial.println("FOOD 1 = 96 2B CD AB");
-  Serial.println("FOOD 2 = F6 33 11 AA");
-  Serial.println("SLEEP  = C6 34 BD AA");
+  Serial.println("FOOD 1 = D6 68 15 AA");
+  Serial.println("FOOD 2 = A6 F1 49 AA");
+  Serial.println("SLEEP  = D3 26 56 09");
 
   printDemoStatus(now);
   printSerialHelp();
@@ -119,7 +121,7 @@ void loop() {
   updateReactionLed(now);
 
   // ----------------------------------------------------------
-  // ~29 FPS render limit
+  // Render interval cap. Actual throughput depends on SPI and rendering.
   // ----------------------------------------------------------
   if ((now - lastFrame) < FRAME_MS) {
     return;
