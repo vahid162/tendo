@@ -2,6 +2,12 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.11.0-rc.6
+
+- Keep both moving eyes fully open at 100×58 while the heart or drumstick is visible. Clear pending lid effects and re-arm idle expressions when the prompt ends.
+- Reserve a lower band for both animated icons, with at least seven clear rows below the eye glow, including during downward glances.
+- Preserve the one-second touch threshold, reaction priority, request timing, stage colors, ring position and saved progress.
+
 ## v0.11.0-rc.5
 
 - Make the automatic eye smile a gentle, level lower-lid movement. Prevent idle animation and residual reaction blending from drawing pink cheeks.

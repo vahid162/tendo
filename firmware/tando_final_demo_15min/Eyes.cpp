@@ -22,7 +22,6 @@ static int applyAutonomousHistoryPenalty(uint8_t state, int weight);
 static uint8_t chooseAutonomousState(uint32_t now);
 static uint32_t chooseAutonomousDurationMs(uint8_t state);
 static float autonomousLidAmount(bool leftSide, uint32_t now);
-static float petRequestLidAmount(uint32_t now);
 static float sleepRequestLidAmount(uint32_t now);
 static void applyAutonomousEyeTargets(uint32_t now);
 static void applyPetRequestEyeCue(uint32_t now);
@@ -329,8 +328,13 @@ void interruptAutonomousForInteraction(uint32_t now) {
   }
 }
 
+static bool careCueVisible() {
+  return reaction == R_NONE && !sleepRequestPending &&
+         (hungerPromptActive || petRequestPromptActive);
+}
+
 void startAutonomous(uint8_t state, uint32_t now) {
-  if (reaction != R_NONE || sleepRequestPending) return;
+  if (reaction != R_NONE || sleepRequestPending || careCueVisible()) return;
   if (!userReactionCanStart(now)) return;
 
   autonomousState = (AutonomousState)state;
@@ -355,6 +359,19 @@ void startAutonomous(uint8_t state, uint32_t now) {
 }
 
 void updateAutonomous(uint32_t now) {
+  // Keep the idle gaze timer running, but defer expressions that change
+  // eye size. A new random delay avoids replaying an overdue wink on exit.
+  static bool showingCue = false;
+  if (careCueVisible()) {
+    if (autonomousState != AUTO_NONE) cancelAutonomous();
+    showingCue = true;
+    return;
+  }
+  if (showingCue) {
+    showingCue = false;
+    scheduleNextAutonomous(now);
+    scheduleNextBlink(now);
+  }
   if (reaction != R_NONE || sleepRequestPending) {
     if (autonomousState != AUTO_NONE) cancelAutonomous();
     return;
@@ -408,18 +425,6 @@ float autonomousLidAmount(bool leftSide, uint32_t now) {
   }
 
   return 0.0f;
-}
-
-float petRequestLidAmount(uint32_t now) {
-  if (!petRequestPromptActive || reaction != R_NONE) return 0.0f;
-
-  uint32_t elapsed = now - petRequestPromptStart;
-  if (elapsed >= PET_REQUEST_DURATION_MS) return 0.0f;
-
-  float p = (float)elapsed / (float)PET_REQUEST_DURATION_MS;
-  // Two very shallow "please?" eyelid softens; never approaches a blink.
-  float pulse = 0.5f + 0.5f * sinf(p * TWO_PI * 2.0f - PI * 0.5f);
-  return pulse * 0.09f;
 }
 
 float sleepRequestLidAmount(uint32_t now) {
@@ -566,9 +571,7 @@ void applyPetRequestEyeCue(uint32_t now) {
   leftEye.targetY = leftEye.targetY * (1.0f - blend) + requestY * blend;
   rightEye.targetY = rightEye.targetY * (1.0f - blend) + requestY * blend;
 
-  float requestHappy = 0.20f * strength;
   float requestGlow = 0.20f * strength;
-  if (happyTarget < requestHappy) happyTarget = requestHappy;
   if (specialGlowTarget < requestGlow) specialGlowTarget = requestGlow;
 }
 
@@ -588,6 +591,10 @@ void applySleepRequestEyeCue(uint32_t now) {
 }
 
 void updateBlink(uint32_t now) {
+  if (careCueVisible()) {
+    if (blinkState != BLINK_OPEN || blinkAmount != 0.0f) clearBlinkForExclusiveReaction();
+    return;
+  }
   switch (blinkState) {
     case BLINK_OPEN:
       blinkAmount = 0.0f;
@@ -876,9 +883,15 @@ void updateEyeDynamics(float dt) {
   rightEye.x = smoothFollow(rightEye.x, rightEye.targetX, dt, gazeSpeed);
   rightEye.y = smoothFollow(rightEye.y, rightEye.targetY, dt, gazeSpeed);
 
-  happyBlend = smoothFollow(happyBlend, happyTarget, dt, 7.0f);
-  surpriseBlend = smoothFollow(surpriseBlend, surpriseTarget, dt, 7.0f);
-  sleepClose = smoothFollow(sleepClose, sleepCloseTarget, dt, 8.0f);
+  // A cue can start halfway through a smile, wink or reaction fade.
+  // Keep gaze and glow animated, but show the full 100x58 eye immediately.
+  if (careCueVisible()) {
+    happyBlend = surpriseBlend = sleepClose = 0.0f;
+  } else {
+    happyBlend = smoothFollow(happyBlend, happyTarget, dt, 7.0f);
+    surpriseBlend = smoothFollow(surpriseBlend, surpriseTarget, dt, 7.0f);
+    sleepClose = smoothFollow(sleepClose, sleepCloseTarget, dt, 8.0f);
+  }
   specialGlow = smoothFollow(specialGlow, specialGlowTarget, dt, 6.0f);
 }
 
@@ -1024,6 +1037,12 @@ void drawChickenDrumstick(int cx, int cy, float phase) {
   frame.fillCircle(cx + 27, cy + 14, 2, boneHi);
 }
 
+// The animated window ends at row 219. The drumstick reaches 26 pixels
+// below its anchor and 23 above it, including its vertical movement.
+static constexpr int CARE_ICON_Y = FRAME_H - FACE_MARGIN - 1 - 26;
+static constexpr int CARE_ICON_TOP = CARE_ICON_Y - 23;
+static constexpr int CARE_GAP = 7;
+
 void drawHungerFoodOverlay(bool leftSide, uint32_t now) {
   if (!hungerPromptActive || reaction != R_NONE || sleepRequestPending) return;
 
@@ -1035,13 +1054,13 @@ void drawHungerFoodOverlay(bool leftSide, uint32_t now) {
   // Same Hunger cue on both displays, as requested.
   // A tiny phase offset prevents the pair from looking mechanically mirrored.
   float displayPhase = phase + (leftSide ? 0.0f : 0.18f);
-  drawChickenDrumstick(SCREEN_CX, SCREEN_CY + 64, displayPhase);
+  drawChickenDrumstick(SCREEN_CX, CARE_ICON_Y, displayPhase);
 
   // Small attention pulse under the icon, still below the eye.
   float pulse = 0.5f + 0.5f * sinf(phase * 4.5f);
   uint16_t cue = blend565(getRingColor(), C_WHITE, 0.25f + pulse * 0.30f);
   int r = 2 + (int)(pulse * 2.0f);
-  frame.fillCircle(SCREEN_CX, SCREEN_CY + 88, r, cue);
+  frame.fillCircle(SCREEN_CX, CARE_ICON_Y + 22, r, cue);
 }
 
 void drawPetRequestHeart(int cx, int cy, int size, uint16_t color) {
@@ -1093,7 +1112,7 @@ void drawPetRequestOverlay(bool leftSide, uint32_t now) {
   uint16_t outerColor = blend565(C_BLUSH, C_WHITE, 0.05f + outerWave * 0.45f);
 
   const int cx = SCREEN_CX;
-  const int cy = SCREEN_CY + 64;
+  const int cy = CARE_ICON_Y;
 
   drawPetRequestHeart(cx, cy, heartSize, heartColor);
 
@@ -1131,9 +1150,6 @@ void drawFantasyEye(bool leftSide, uint32_t now) {
   float effectiveBlink = blinkAmount;
   float personalityLid = autonomousLidAmount(leftSide, now);
   if (personalityLid > effectiveBlink) effectiveBlink = personalityLid;
-
-  float requestLid = petRequestLidAmount(now);
-  if (requestLid > effectiveBlink) effectiveBlink = requestLid;
 
   float sleepRequestLid = sleepRequestLidAmount(now);
   if (sleepRequestLid > effectiveBlink) effectiveBlink = sleepRequestLid;
@@ -1191,6 +1207,11 @@ void drawFantasyEye(bool leftSide, uint32_t now) {
 
   uint16_t glowColor = blend565(C_EYE_GLOW, C_EYE, specialGlow * 0.50f);
   int glowPad = 3 + (int)(specialGlow * 3.0f);
+  if (careCueVisible()) {
+    // Limit only the bottom of the gaze, never crop or scale the eye.
+    const int maxTop = CARE_ICON_TOP - CARE_GAP - glowPad - ih;
+    if (iy > maxTop) iy = maxTop;
+  }
 
   frame.fillRoundRect(
     ix - glowPad,
@@ -1278,8 +1299,7 @@ static void pushFrame(bool leftSide, const RingStyle &ring) {
 void renderDisplay(bool leftSide, uint32_t now) {
   frame.fillScreen(C_BLACK);
 
-  // Hunger no longer replaces the face. The normal eye keeps its full state
-  // machine (idle, Blink, Wink, Smile, Play and user reactions).
+  // Requests share a reserved band below the full-size moving eye.
   drawFantasyEye(leftSide, now);
   drawSleepGraphics(leftSide, now);
   drawSleepRequestGraphics(leftSide, now);

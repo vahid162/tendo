@@ -54,11 +54,60 @@ static int checkIdleEyes() {
   return 0;
 }
 
+static int checkCareEyes() {
+  const uint32_t start = 100000;
+  for (currentStage = 1; currentStage <= 3; ++currentStage) {
+    for (int heart = 0; heart <= 1; ++heart) {
+      startAutonomous(AUTO_WINK, start);
+      blinkState = BLINK_CLOSED;
+      blinkAmount = happyBlend = surpriseBlend = sleepClose = specialGlow = 1.0f;
+      leftEye.y = rightEye.y = 15;
+      hungerPromptStart = petRequestPromptStart = start;
+      hungerPromptActive = !heart;
+      petRequestPromptActive = heart;
+      int initialX = 0;
+      bool moved = false;
+      for (uint32_t t = 0; t < 10000; t += 34) {
+        const uint32_t now = start + t;
+        idleX = t < 5000 ? -31.0f : 31.0f;
+        idleY = 14;
+        updateAutonomous(now);
+        updateBlink(now);
+        updateEyeTargets(now);
+        updateEyeDynamics(0.034f);
+        CHECK(autonomousState == AUTO_NONE && blinkState == BLINK_OPEN);
+        for (int side = 0; side < 2; ++side) {
+          frame = GFXcanvas16(FRAME_W, FRAME_H);
+          drawFantasyEye(side, now);
+          CHECK(frame.eyeW == 100 && frame.eyeH == 58 && !frame.masks);
+          if (!side && !t) initialX = frame.eyeX;
+          if (!side && frame.eyeX != initialX) moved = true;
+          drawPetRequestOverlay(side, now);
+          drawHungerFoodOverlay(side, now);
+          CHECK(frame.circles > 0);
+          CHECK(frame.iconTop - frame.glowBottom - 1 >= 7);
+          CHECK(frame.iconBottom < FRAME_H - FACE_MARGIN);
+        }
+      }
+      CHECK(moved);
+      hungerPromptActive = petRequestPromptActive = false;
+      updateAutonomous(start + 10000);
+      updateBlink(nextBlink);
+      CHECK(blinkState == BLINK_CLOSING);
+      clearBlinkForExclusiveReaction();
+    }
+  }
+  currentStage = 1;
+  return 0;
+}
+
 int main() {
   setupDemoStorage();
   setupTouch();
   CHECK(edgeHandler && PET_MIN_MS == 1000);
   int failure = checkIdleEyes();
+  if (failure) return failure;
+  failure = checkCareEyes();
   if (failure) return failure;
   tick = 0;
   setupTouch();
