@@ -491,13 +491,12 @@ void applyAutonomousEyeTargets(uint32_t now) {
     }
     float strength = enter * exit;
 
-    happyTarget = 0.58f * stageScale * strength;
-    surpriseTarget = 0.10f * strength;
-    specialGlowTarget = 0.18f * stageScale * strength;
-    leftEye.targetX = +4.0f * strength;
-    rightEye.targetX = -4.0f * strength;
-    leftEye.targetY = -5.0f * strength;
-    rightEye.targetY = -5.0f * strength;
+    // Smile with the lower lids. Keep the gaze level and parallel so the
+    // inward, upward PET pose is recognizable even on a small display.
+    happyTarget = 0.40f * stageScale * strength;
+    specialGlowTarget = 0.10f * stageScale * strength;
+    leftEye.targetX = rightEye.targetX = 0.0f;
+    leftEye.targetY = rightEye.targetY = 0.0f;
     return;
   }
 
@@ -523,8 +522,7 @@ void applyAutonomousEyeTargets(uint32_t now) {
       rightEye.targetY = leftEye.targetY;
     } else if (autonomousVariant == 1) {
       float bounce = -fabsf(sinf(p * PI * 3.0f)) * 5.0f * stageScale;
-      leftEye.targetX = +4.0f * strength;
-      rightEye.targetX = -4.0f * strength;
+      leftEye.targetX = rightEye.targetX = 0.0f;
       leftEye.targetY = bounce;
       rightEye.targetY = bounce;
     } else {
@@ -1214,7 +1212,10 @@ void drawFantasyEye(bool leftSide, uint32_t now) {
     int cover = (int)(h * 0.39f * happyBlend);
     frame.fillRect(ix - 2, iy + ih - cover, iw + 4, cover + 4, C_BLACK);
 
-    if (happyBlend > 0.50f) {
+    // Blend strength can outlive a reaction. Never paint its pink cheek
+    // in idle, including the first frame after a handoff.
+    if (happyBlend > 0.50f && (reaction == R_FOOD || reaction == R_UNLOCK2 ||
+                               reaction == R_UNLOCK3 || reaction == R_COMPLETE)) {
       int bx = SCREEN_CX + (leftSide ? -65 : 65);
       frame.fillCircle(bx, SCREEN_CY + 32, 4, C_BLUSH);
     }

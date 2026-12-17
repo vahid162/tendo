@@ -3,6 +3,9 @@
 #include <string.h>
 
 using byte = uint8_t;
+constexpr float PI = 3.141592653589793f, TWO_PI = 2 * PI;
+constexpr int OUTPUT = 1;
+inline void digitalWrite(int, int) {}
 constexpr int HIGH = 1, LOW = 0, CHANGE = 3, HEX = 16, INPUT_PULLDOWN = 5;
 struct Log {
   template<typename ...A> void print(A...) {}

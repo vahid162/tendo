@@ -4,18 +4,7 @@
 #include "CareRequests.cpp"
 #include "Reactions.cpp"
 #include "Rfid.cpp"
-
-BlinkState blinkState;
-float blinkAmount;
-uint32_t blinkStart, nextBlink;
-void triggerRingPulse(uint32_t) {}
-void chooseIdleLook(uint32_t) {}
-void cancelAutonomous() {}
-void interruptAutonomousForInteraction(uint32_t) {}
-void scheduleNextBlink(uint32_t) {}
-void scheduleNextAutonomous(uint32_t) {}
-void startBlink(uint32_t) {}
-float smoothStep(float t) { return t; }
+#include "Eyes.cpp"
 
 static void edge(uint32_t time, bool high) {
   tick = time;
@@ -28,10 +17,51 @@ static void poll(uint32_t time) {
 }
 #define CHECK(expr) do { if (!(expr)) return __LINE__; } while (0)
 
+static int checkIdleEyes() {
+  // Idle animation must never paint PET cheeks or imitate its inward pose.
+  uint32_t start = 1000;
+  for (currentStage = 1; currentStage <= 3; ++currentStage) {
+    for (int state = AUTO_LOOK; state <= AUTO_PLAY; ++state) {
+      for (int variant = 0; variant < 4; ++variant) {
+        startAutonomous(state, start);
+        CHECK(autonomousState == state);
+        autonomousVariant = variant;
+        for (unsigned ms = 0; ms < autonomousDuration; ms += 34) {
+          const uint32_t now = start + ms;
+          poll(now);
+          updateEyeTargets(now);
+          updateEyeDynamics(0.034f);
+          frame.circles = 0;
+          drawFantasyEye(true, now);
+          drawFantasyEye(false, now);
+          CHECK(frame.circles == 0);
+          CHECK(leftEye.targetX == rightEye.targetX);
+          if (state == AUTO_SMILE) CHECK(leftEye.targetY == 0 && rightEye.targetY == 0);
+          CHECK(reaction == R_NONE && !pendingPetVisual && !demoStarted);
+        }
+        start += autonomousDuration;
+        cancelAutonomous();
+      }
+    }
+  }
+  // The blend decays over several frames after a happy food reaction.
+  happyBlend = 1.0f;
+  frame.circles = 0;
+  drawFantasyEye(true, start);
+  CHECK(frame.circles == 0);
+  happyBlend = 0.0f;
+  currentStage = 1;
+  return 0;
+}
+
 int main() {
   setupDemoStorage();
   setupTouch();
   CHECK(edgeHandler && PET_MIN_MS == 1000);
+  int failure = checkIdleEyes();
+  if (failure) return failure;
+  tick = 0;
+  setupTouch();
   edge(100, true);
   poll(165);
   edge(1099, false);
@@ -47,6 +77,11 @@ int main() {
   edge(2200, false);
   poll(2220);
   CHECK(reaction == R_PET && visualCredits == 1);
+  updateEyeTargets(3100);
+  CHECK(leftEye.targetX > 10 && rightEye.targetX < -10);
+  frame.circles = 0;
+  drawFantasyEye(true, 3100);
+  CHECK(frame.circles >= 4);
   poll(2250);
   edge(2260, true);
   poll(2310);

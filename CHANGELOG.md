@@ -2,6 +2,12 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.11.0-rc.5
+
+- Make the automatic eye smile a gentle, level lower-lid movement. Prevent idle animation and residual reaction blending from drawing pink cheeks.
+- Keep the play bounce parallel. Preserve the one-second TTP223 hold, the PET expression, idle travel, ring, RFID roles and saved progress.
+- Exercise the eye renderer across all three stages, all four automatic states and their variants in the host regression test.
+
 ## v0.11.0-rc.4
 
 - Place the symmetric progress ring one pixel inside the 240×240 display edge. Draw a continuous track with a three-pixel fill that expands inward during a pulse.
