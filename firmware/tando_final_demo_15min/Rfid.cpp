@@ -10,10 +10,12 @@
 // Local declarations replace Arduino-generated prototypes.
 static bool uidMatches(const byte *target, byte targetSize);
 static void printUid();
-static bool cardStillPresent();
 
 static MFRC522 rfid(RFID_SS, RFID_RST);
-static bool rfidLatched = false;
+static MFRC522::Uid latchedUid = {};
+// Keep one replacement event while the wake animation owns the eyes.
+enum class Tag { None, Food1, Food2, Sleep, Unknown };
+static Tag afterWake = Tag::None;
 static bool rfidLatchedIsSleep = false;
 static uint32_t rfidNoCardSince = 0;
 
@@ -37,86 +39,79 @@ void printUid() {
   Serial.println();
 }
 
-bool cardStillPresent() {
-  byte atqa[2];
-  byte atqaSize = sizeof(atqa);
+static void releaseCard(uint32_t now) {
+  if (rfidLatchedIsSleep) {
+    if (reaction == R_SLEEP) beginSleepWake(now);
+    else {
+      sleepTagPresent = false;
+      pendingSleepVisual = false;
+    }
+  }
+  latchedUid.size = 0;
+  rfidLatchedIsSleep = false;
+  rfidNoCardSince = 0;
+  Serial.println("RFID READY");
+}
 
-  MFRC522::StatusCode status = rfid.PICC_WakeupA(atqa, &atqaSize);
-
-  return status == MFRC522::STATUS_OK ||
-         status == MFRC522::STATUS_COLLISION;
+static void dispatchTag(Tag tag, uint32_t now) {
+  switch (tag) {
+    case Tag::Food1: handleFoodEvent(1, now); break;
+    case Tag::Food2: handleFoodEvent(2, now); break;
+    case Tag::Sleep:
+      Serial.println("SLEEP TAG ACCEPTED");
+      handleSleepEvent(now);
+      break;
+    case Tag::Unknown:
+      Serial.println("UNKNOWN RFID TAG");
+      handleUnknownRfidEvent(now);
+      break;
+    case Tag::None: break;
+  }
 }
 
 void updateRFID(uint32_t now) {
-  // First, manage a card that has already been handled.
-  if (rfidLatched) {
-    if (cardStillPresent()) {
-      rfidNoCardSince = 0;
+  if (afterWake != Tag::None && reaction != R_SLEEP && !pendingSleepVisual) {
+    dispatchTag(afterWake, now);
+    afterWake = Tag::None;
+  }
 
-      if (rfidLatchedIsSleep && reaction == R_SLEEP) {
-        // A held SLEEP tag is a continuous interaction. Keep sleep alive
-        // and keep the active-demo timer from pausing for inactivity.
-        sleepTagPresent = true;
-        lastInteractionMs = now;
-      }
-      return;
-    }
-
-    if (rfidNoCardSince == 0) {
-      rfidNoCardSince = now;
-      return;
-    }
-
-    if ((now - rfidNoCardSince) >= RFID_REARM_MS) {
-      if (rfidLatchedIsSleep) {
-        if (reaction == R_SLEEP) {
-          beginSleepWake(now);
-        } else {
-          // SLEEP was waiting behind a system-priority animation but the tag
-          // disappeared before sleep actually started.
-          sleepTagPresent = false;
-          pendingSleepVisual = false;
-        }
-      }
-
-      rfidLatched = false;
-      rfidLatchedIsSleep = false;
-      rfidNoCardSince = 0;
-      Serial.println("RFID READY");
-    }
-
+  // WUPA also sees a previously halted card. A response alone does not
+  // establish its identity. Select it before deciding whether it changed.
+  byte atqa[2];
+  byte size = sizeof(atqa);
+  MFRC522::StatusCode status = rfid.PICC_WakeupA(atqa, &size);
+  if ((status != MFRC522::STATUS_OK && status != MFRC522::STATUS_COLLISION) ||
+      !rfid.PICC_ReadCardSerial()) {
+    if (latchedUid.size == 0) return;
+    if (rfidNoCardSince == 0) rfidNoCardSince = now;
+    else if (now - rfidNoCardSince >= RFID_REARM_MS) releaseCard(now);
     return;
   }
-
-  // Keep polling RFID even while a short PET/FOOD animation is active.
-  // Event handlers either start the reaction immediately, coalesce a pending
-  // visual, or give SLEEP the appropriate priority.
-  if (!rfid.PICC_IsNewCardPresent()) return;
-  if (!rfid.PICC_ReadCardSerial()) return;
-
-  Serial.println();
-  printUid();
-
-  rfidLatchedIsSleep = false;
-
-  if (uidMatches(FOOD1_UID, FOOD1_UID_SIZE)) {
-    handleFoodEvent(1, now);
-  } else if (uidMatches(FOOD2_UID, FOOD2_UID_SIZE)) {
-    handleFoodEvent(2, now);
-  } else if (uidMatches(SLEEP_UID, SLEEP_UID_SIZE)) {
-    Serial.println("SLEEP TAG ACCEPTED");
-    rfidLatchedIsSleep = true;
-    handleSleepEvent(now);
-  } else {
-    Serial.println("UNKNOWN RFID TAG");
-    handleUnknownRfidEvent(now);
-  }
-
-  rfidLatched = true;
-  rfidNoCardSince = 0;
-
   rfid.PICC_HaltA();
   rfid.PCD_StopCrypto1();
+  rfidNoCardSince = 0;
+
+  if (latchedUid.size && uidMatches(latchedUid.uidByte, latchedUid.size)) {
+    if (rfidLatchedIsSleep && reaction == R_SLEEP) lastInteractionMs = now;
+    return;
+  }
+  if (latchedUid.size) releaseCard(now);
+  latchedUid = rfid.uid;
+  printUid();
+
+  Tag tag = Tag::Unknown;
+  if (uidMatches(FOOD1_UID, FOOD1_UID_SIZE)) tag = Tag::Food1;
+  else if (uidMatches(FOOD2_UID, FOOD2_UID_SIZE)) tag = Tag::Food2;
+  else if (uidMatches(SLEEP_UID, SLEEP_UID_SIZE)) tag = Tag::Sleep;
+
+  rfidLatchedIsSleep = tag == Tag::Sleep;
+  if (reaction == R_SLEEP && !sleepTagPresent && !rfidLatchedIsSleep) {
+    afterWake = tag;
+    Serial.println("RFID REPLACEMENT QUEUED UNTIL WAKE");
+    return;
+  }
+  afterWake = Tag::None;
+  dispatchTag(tag, now);
 }
 
 void setupRfid() {

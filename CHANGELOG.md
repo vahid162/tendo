@@ -2,6 +2,15 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.11.0-rc.3
+
+- Widen idle and automatic look-around targets without changing cadence, PET pose or the two-display renderer.
+- Timestamp TTP223 transitions on GPIO8. Accept a full 1000 ms hold even when released between polls, once per contact.
+- Check RC522 identity while latched and defer a replacement food tag until wake finishes (#23). Present one card at a time.
+- Journal multi-key saves in an optional pending5 record and replay interrupted writes on boot (#24). Keep existing v5 keys, tag IDs, wiring and progress.
+- Retire the 240 ms reaction handoff once elapsed, including across timer wrap (#25).
+- Bench checks should cover idle travel, touch and fast tag swaps. Storage fault injection and long uptime tests are simulations.
+
 ## v0.11.0-rc.2
 
 - Added momentary active-high TTP223 sensing on GPIO8 with 50 ms debounce, a 1000 ms hold, a release latch, an 800 ms event interval and sleep protection. Removed the MPR121 startup dependency. GPIO9 is free.

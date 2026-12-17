@@ -4,6 +4,7 @@
 #include "CareRequests.h"
 #include "Eyes.h"
 #include <Preferences.h>
+#include <string.h>
 
 // Owns active time, stage progress, and the persisted NVS snapshot fields.
 
@@ -75,21 +76,58 @@ bool sleepCreditedThisStage() {
   return (stageCareMask & CARE_SLEEP_BIT) != 0;
 }
 
-void savePersistentState(uint32_t now) {
-  uint32_t elapsed = getActiveElapsedMs(now);
+// Temporary redo record. A clean v5 store still has the original keys only.
+// A reset at any intermediate write leaves the complete new state available.
+struct ProgressRecord {
+  uint32_t elapsed;
+  uint8_t stage, credits, mask, started, done, hStage, hCount, pStage, pCount;
+  uint8_t reserved[3];
+};
+static_assert(sizeof(ProgressRecord) == 16, "Unexpected journal layout");
+static const char *const journalKey = "pending5";
 
-  prefs.putUInt("ver", NVS_STATE_VERSION);
-  prefs.putUInt("elapsed", elapsed);
-  prefs.putUChar("stage", currentStage);
-  prefs.putUChar("credits", visualCredits);
-  prefs.putUChar("mask", stageCareMask);
-  prefs.putBool("started", demoStarted);
-  prefs.putBool("done", completionFlag);
-  prefs.putUChar("hStage", hungerRequestStage);
-  prefs.putUChar("hCount", hungerRequestsShown);
-  prefs.putUChar("pStage", petRequestStage);
-  prefs.putUChar("pCount", petRequestsShown);
-  lastNvsCheckpointElapsed = elapsed;
+static ProgressRecord readProgress() {
+  return {
+    prefs.getUInt("elapsed", 0), prefs.getUChar("stage", 1),
+    prefs.getUChar("credits", 0), prefs.getUChar("mask", 0),
+    prefs.getBool("started", false), prefs.getBool("done", false),
+    prefs.getUChar("hStage", 0), prefs.getUChar("hCount", 0),
+    prefs.getUChar("pStage", 0), prefs.getUChar("pCount", 0), {}
+  };
+}
+
+static bool commitProgress(const ProgressRecord &r) {
+  return prefs.putUInt("elapsed", r.elapsed) &&
+         prefs.putUChar("stage", r.stage) &&
+         prefs.putUChar("credits", r.credits) &&
+         prefs.putUChar("mask", r.mask) &&
+         prefs.putBool("started", r.started) &&
+         prefs.putBool("done", r.done) &&
+         prefs.putUChar("hStage", r.hStage) &&
+         prefs.putUChar("hCount", r.hCount) &&
+         prefs.putUChar("pStage", r.pStage) &&
+         prefs.putUChar("pCount", r.pCount) &&
+         prefs.remove(journalKey);
+}
+
+void savePersistentState(uint32_t now) {
+  const ProgressRecord r = {
+    getActiveElapsedMs(now), currentStage, visualCredits, stageCareMask,
+    demoStarted, completionFlag, hungerRequestStage, hungerRequestsShown,
+    petRequestStage, petRequestsShown, {}
+  };
+  // A time-only checkpoint needs just one NVS update.
+  ProgressRecord prior = readProgress();
+  prior.elapsed = r.elapsed;
+  bool saved;
+  if (!prefs.isKey(journalKey) && memcmp(&prior, &r, sizeof(r)) == 0) {
+    saved = prefs.putUInt("elapsed", r.elapsed) == sizeof(r.elapsed);
+  } else {
+    saved = prefs.putBytes(journalKey, &r, sizeof(r)) == sizeof(r) &&
+            commitProgress(r);
+  }
+  if (!saved) Serial.println("WARNING: NVS save incomplete");
+  lastNvsCheckpointElapsed = r.elapsed;
 }
 
 void loadPersistentState() {
@@ -131,16 +169,27 @@ void loadPersistentState() {
     return;
   }
 
-  demoStarted = prefs.getBool("started", false);
-  completionFlag = prefs.getBool("done", false);
-  savedActiveMs = prefs.getUInt("elapsed", 0);
-  currentStage = prefs.getUChar("stage", 1);
-  visualCredits = prefs.getUChar("credits", 0);
-  stageCareMask = prefs.getUChar("mask", 0);
-  hungerRequestStage = prefs.getUChar("hStage", 0);
-  hungerRequestsShown = prefs.getUChar("hCount", 0);
-  petRequestStage = prefs.getUChar("pStage", 0);
-  petRequestsShown = prefs.getUChar("pCount", 0);
+  ProgressRecord r = {};
+  if (prefs.isKey(journalKey)) {
+    if (prefs.getBytes(journalKey, &r, sizeof(r)) != sizeof(r)) {
+      Serial.println("FATAL: unreadable NVS recovery record");
+      while (true) delay(1000);
+    }
+    Serial.println(commitProgress(r) ? "NVS: interrupted save recovered"
+                                     : "WARNING: using pending NVS record");
+  } else {
+    r = readProgress();
+  }
+  demoStarted = r.started;
+  completionFlag = r.done;
+  savedActiveMs = r.elapsed;
+  currentStage = r.stage;
+  visualCredits = r.credits;
+  stageCareMask = r.mask;
+  hungerRequestStage = r.hStage;
+  hungerRequestsShown = r.hCount;
+  petRequestStage = r.pStage;
+  petRequestsShown = r.pCount;
   nextHungerRequestAt = 0;
   hungerRequestSlot = hungerRequestsShown;
   hungerPromptActive = false;
@@ -473,6 +522,7 @@ void updateDemoClock(uint32_t now) {
       savedActiveMs = getActiveElapsedMs(now);
       demoClockRunning = false;
       activeRunStartMs = 0;
+      updateStageByTime(now);
       savePersistentState(now);
 
       Serial.println("DEMO CLOCK PAUSED - waiting for interaction");
@@ -485,7 +535,6 @@ void updateDemoClock(uint32_t now) {
 
   if (demoClockRunning && (elapsed - lastNvsCheckpointElapsed) >= NVS_CHECKPOINT_MS) {
     savePersistentState(now);
-    lastNvsCheckpointElapsed = elapsed;
   }
 }
 

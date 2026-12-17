@@ -105,14 +105,17 @@ bool pendingPetVisual = false;
 uint8_t pendingFoodVisual = 0;
 bool pendingConfusedVisual = false;
 bool pendingSleepVisual = false;
-static uint32_t userReactionReadyAt = 0;
+static bool settling = false;
+static uint32_t settleStartedAt = 0;
 
 bool userReactionCanStart(uint32_t now) {
-  return (int32_t)(now - userReactionReadyAt) >= 0;
+  if (settling && now - settleStartedAt >= REACTION_SETTLE_MS) settling = false;
+  return !settling;
 }
 
 void beginReactionSettle(uint32_t now) {
-  userReactionReadyAt = now + REACTION_SETTLE_MS;
+  settleStartedAt = now;
+  settling = true;
   blinkState = BLINK_OPEN;
   blinkAmount = 0.0f;
   scheduleNextBlink(now);

@@ -1,0 +1,33 @@
+#pragma once
+#include <stdint.h>
+#include <string.h>
+
+using byte = uint8_t;
+constexpr int HIGH = 1, LOW = 0, CHANGE = 3, HEX = 16, INPUT_PULLDOWN = 5;
+struct Log {
+  template<typename ...A> void print(A...) {}
+  template<typename ...A> void println(A...) {}
+  template<typename ...A> void printf(A...) {}
+} Serial;
+
+static uint32_t tick;
+static bool level;
+static void (*edgeHandler)();
+inline uint32_t millis() { return tick; }
+inline void delay(unsigned) {}
+inline void pinMode(int, int) {}
+inline int digitalRead(int pin) { return pin == 8 && level; }
+inline int digitalPinToInterrupt(int pin) { return pin; }
+inline void attachInterrupt(int, void (*handler)(), int) { edgeHandler = handler; }
+inline bool ledcAttach(int, int, int) { return true; }
+inline void ledcWrite(int, int) {}
+inline long random(long lo, long) { return lo; }
+inline long random(long) { return 0; }
+
+using portMUX_TYPE = int;
+#define ARDUINO_ISR_ATTR
+#define portMUX_INITIALIZER_UNLOCKED 0
+#define portENTER_CRITICAL_ISR(lock) ((void)(lock))
+#define portEXIT_CRITICAL_ISR(lock) ((void)(lock))
+#define portENTER_CRITICAL(lock) ((void)(lock))
+#define portEXIT_CRITICAL(lock) ((void)(lock))

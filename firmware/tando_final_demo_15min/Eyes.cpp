@@ -157,24 +157,16 @@ void startBlink(uint32_t now) {
 }
 
 void chooseIdleLook(uint32_t now) {
-  // More playful idle: larger gaze range and more frequent side-to-side looks.
-  // Horizontal and diagonal choices are intentionally more common than center.
-  int choice = random(12);
-
-  switch (choice) {
-    case 0:  idleX = -20; idleY =  0; break;
-    case 1:  idleX = +20; idleY =  0; break;
-    case 2:  idleX = -18; idleY = -7; break;
-    case 3:  idleX = +18; idleY = -7; break;
-    case 4:  idleX = -16; idleY = +7; break;
-    case 5:  idleX = +16; idleY = +7; break;
-    case 6:  idleX = -12; idleY = -10; break;
-    case 7:  idleX = +12; idleY = -10; break;
-    case 8:  idleX = -21; idleY = -2; break;
-    case 9:  idleX = +21; idleY = -2; break;
-    case 10: idleX =   0; idleY = -9; break;
-    default: idleX =   0; idleY =  0; break;
-  }
+  // Pixels relative to the resting eye center. Keep the widest positions
+  // near the horizontal axis so the glow stays inside the progress ring.
+  static const int offsets[][2] = {
+    {-30,  0}, {30,  0}, {-26, -11}, {26, -11},
+    {-24, 12}, {24, 12}, {-17, -15}, {17, -15},
+    {-31, -2}, {31, -2}, {  0, -16}, { 0,  14}, {0, 0}
+  };
+  const int choice = random(sizeof(offsets) / sizeof(offsets[0]));
+  idleX = offsets[choice][0];
+  idleY = offsets[choice][1];
 
   long minDelay = 850;
   long maxDelay = 1900;
@@ -453,28 +445,28 @@ void applyAutonomousEyeTargets(uint32_t now) {
 
     if (autonomousVariant == 0) {
       if (p < 0.40f) {
-        leftEye.targetX = -18.0f; rightEye.targetX = -18.0f;
+        leftEye.targetX = -29.0f; rightEye.targetX = -29.0f;
         leftEye.targetY = -3.0f;  rightEye.targetY = -3.0f;
       } else if (p < 0.78f) {
-        leftEye.targetX = +15.0f; rightEye.targetX = +15.0f;
-        leftEye.targetY = -8.0f;  rightEye.targetY = -8.0f;
+        leftEye.targetX = +24.0f; rightEye.targetX = +24.0f;
+        leftEye.targetY = -12.0f;  rightEye.targetY = -12.0f;
       } else {
         leftEye.targetX = 0.0f; rightEye.targetX = 0.0f;
         leftEye.targetY = 0.0f; rightEye.targetY = 0.0f;
       }
     } else if (autonomousVariant == 1) {
       if (p < 0.58f) {
-        leftEye.targetX = +20.0f; rightEye.targetX = +20.0f;
+        leftEye.targetX = +31.0f; rightEye.targetX = +31.0f;
         leftEye.targetY = +2.0f;  rightEye.targetY = +2.0f;
       } else {
         leftEye.targetX = 0.0f; rightEye.targetX = 0.0f;
         leftEye.targetY = -5.0f; rightEye.targetY = -5.0f;
       }
     } else {
-      float sweep = sinf(p * TWO_PI * 0.75f) * 18.0f;
+      float sweep = sinf(p * TWO_PI * 0.75f) * 28.0f;
       leftEye.targetX = sweep;
       rightEye.targetX = sweep;
-      leftEye.targetY = -4.0f + sinf(p * TWO_PI) * 4.0f;
+      leftEye.targetY = -5.0f + sinf(p * TWO_PI) * 7.0f;
       rightEye.targetY = leftEye.targetY;
     }
     return;
@@ -722,7 +714,7 @@ void updateEyeTargets(uint32_t now) {
     float tinyInward = sinf(elapsed * 0.0031f) * 1.15f;
     float softBob = sinf(elapsed * 0.0020f) * 0.90f;
 
-    // Strong inward/upward gaze. IDLE is about Y >= -10; PET is near -29.
+    // Strong inward/upward gaze. IDLE is about Y >= -17; PET is near -29.
     float petLeftX = +13.0f + tinyInward;
     float petRightX = -13.0f - tinyInward;
     float petY = -29.0f - liftOvershoot + softBob;

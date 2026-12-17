@@ -6,6 +6,19 @@ namespace {
 bool rawHigh, stableHigh, waitForRelease, cooling;
 uint32_t rawSince, holdSince, lastPet;
 
+// Capture the edge time even while SPI is busy sending a frame. Keep the
+// decision, debouncing, logging and reaction outside interrupt context.
+portMUX_TYPE edgeLock = portMUX_INITIALIZER_UNLOCKED;
+volatile uint32_t edgeAt;
+volatile bool edgeHigh;
+
+void ARDUINO_ISR_ATTR captureTouchEdge() {
+  portENTER_CRITICAL_ISR(&edgeLock);
+  edgeHigh = digitalRead(TOUCH_PIN) == HIGH;
+  edgeAt = millis();
+  portEXIT_CRITICAL_ISR(&edgeLock);
+}
+
 bool blockedBySleep() {
   return reaction == R_SLEEP || pendingSleepVisual;
 }
@@ -25,40 +38,55 @@ void setupTouch() {
   waitForRelease = rawHigh;
   rawSince = holdSince = millis();
   cooling = false;
-  Serial.println("TTP223 input configured: momentary HIGH, hold 1000 ms, release to repeat");
+  edgeHigh = rawHigh;
+  edgeAt = rawSince;
+  attachInterrupt(digitalPinToInterrupt(TOUCH_PIN), captureTouchEdge, CHANGE);
+  Serial.printf("TTP223 input configured: momentary HIGH, hold %lu ms, release to repeat\n",
+                (unsigned long)PET_MIN_MS);
   if (waitForRelease) Serial.println("HIGH at startup: release the pad before testing.");
   printTouchDiagnostics(rawSince);
 }
 
 void updateTouch(uint32_t now) {
+  portENTER_CRITICAL(&edgeLock);
+  const uint32_t sampled = millis();
   const bool high = digitalRead(TOUCH_PIN) == HIGH;
-  if (high != rawHigh) {
-    rawHigh = high;
-    rawSince = now;
+  // Polling also covers a change during setup or an unavailable interrupt.
+  if (edgeHigh != high) {
+    edgeAt = sampled;
+    edgeHigh = high;
   }
-  if (cooling && now - lastPet >= COOLDOWN_MS) cooling = false;
+  const uint32_t changed = edgeAt;
+  portEXIT_CRITICAL(&edgeLock);
 
-  const bool settled = now - rawSince >= DEBOUNCE_MS;
+  const bool falling = rawHigh && !high;
+  const uint32_t heldAtRelease = changed - holdSince;
+  const bool validEnd = falling && stableHigh && heldAtRelease >= PET_MIN_MS;
+  if (high != rawHigh || rawSince != changed) {
+    rawHigh = high;
+    rawSince = changed;
+    if (high) holdSince = changed;
+  }
+  if (cooling && sampled - lastPet >= COOLDOWN_MS) cooling = false;
+
+  const bool settled = sampled - rawSince >= DEBOUNCE_MS;
   if (settled && stableHigh != rawHigh) {
     stableHigh = rawHigh;
-    if (stableHigh) holdSince = rawSince;  // Include the confirmed rising edge.
     Serial.println(stableHigh ? "TTP223 HIGH" : "TTP223 LOW");
   }
 
-  // A debounced release re-arms even during cooldown. Never carry a hold
-  // from sleep into wake, including a press still being debounced at wake.
-  if (!rawHigh && settled) waitForRelease = false;
+  // A falling edge exactly at 1000 ms also completes the hold. Do not
+  // include any part of the LOW debounce interval in the measured time.
   if (blockedBySleep()) {
     if (rawHigh || stableHigh) waitForRelease = true;
-    return;
+  } else if (!waitForRelease && !cooling &&
+             (validEnd || (high && stableHigh && sampled - holdSince >= PET_MIN_MS))) {
+    waitForRelease = true;
+    cooling = true;
+    lastPet = sampled;
+    Serial.printf("TTP223 PET hold=%lu ms\n",
+                  (unsigned long)(validEnd ? heldAtRelease : sampled - holdSince));
+    handlePetEvent(now);
   }
-  // Do not count the falling-edge debounce interval as extra hold time.
-  if (!rawHigh || !stableHigh || waitForRelease || cooling) return;
-  if (now - holdSince < PET_MIN_MS) return;
-
-  waitForRelease = true;
-  cooling = true;
-  lastPet = now;
-  Serial.printf("TTP223 PET hold=%lu ms\n", (unsigned long)(now - holdSince));
-  handlePetEvent(now);
+  if (!rawHigh && settled) waitForRelease = false;
 }
