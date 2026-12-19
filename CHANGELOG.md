@@ -2,6 +2,13 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.12.0-rc.1
+
+- Add optional Wi-Fi station mode with authenticated ArduinoOTA, mDNS and USB network diagnostics. Keep the demo independent of association and reconnect attempts.
+- Pair over USB with a local Windows helper and upload a compiled application over a trusted LAN. Keep credentials outside the sketch and separate from progress. Existing installations need one USB update.
+- Use the existing two OTA slots and pin map. OTA transfers pause interactions and restart the device. No encrypted transport or remote serial console is provided.
+- Check packaged bytes against source files on both Windows and Linux.
+
 ## v0.11.0-rc.6
 
 - Keep both moving eyes fully open at 100×58 while the heart or drumstick is visible. Clear pending lid effects and re-arm idle expressions when the prompt ends.

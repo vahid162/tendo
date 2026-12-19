@@ -5,6 +5,7 @@
 #include "CareRequests.h"
 #include "Eyes.h"
 #include "Touch.h"
+#include "Wireless.h"
 
 // Serial diagnostics and previews call the same subsystem APIs as real inputs.
 
@@ -130,6 +131,7 @@ void printSerialHelp() {
   Serial.println("b = blink");
   Serial.println("i = print demo status (including Stage-local SLEEP credit/request state)");
   Serial.println("t = TTP223 input, debounced level, hold and sleep status");
+  Serial.println("n = network / OTA status, @ = USB setup (use the pairing script)");
   Serial.println("D = RESET ALL DEMO PROGRESS / TIMER NVS");
   Serial.println("? = help");
   Serial.println("======================================");
@@ -139,6 +141,7 @@ void printSerialHelp() {
 void updateSerial(uint32_t now) {
   while (Serial.available()) {
     char c = Serial.read();
+    if (consumeWirelessCommand(c)) continue;
 
     switch (c) {
       case 'p':

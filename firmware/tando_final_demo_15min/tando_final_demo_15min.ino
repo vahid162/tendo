@@ -8,11 +8,12 @@
 #include "Touch.h"
 #include "Rfid.h"
 #include "SerialCommands.h"
+#include "Wireless.h"
 
 #define TANDO_VERSION_MAJOR 0
-#define TANDO_VERSION_MINOR 11
+#define TANDO_VERSION_MINOR 12
 #define TANDO_VERSION_PATCH 0
-#define TANDO_VERSION "0.11.0-rc.6"
+#define TANDO_VERSION "0.12.0-rc.1"
 
 // Tando firmware entry point; subsystem state is owned by its modules.
 uint32_t lastFrame = 0;
@@ -21,6 +22,7 @@ uint32_t lastRfidPoll = 0;
 uint32_t previousFrameTime = 0;
 
 void setup() {
+  Serial.setRxBufferSize(1024);
   Serial.begin(115200);
   delay(500);
   Serial.println("TANDO PRE-RELEASE v" TANDO_VERSION " | TTP223");
@@ -63,9 +65,11 @@ void setup() {
 
   printDemoStatus(now);
   printSerialHelp();
+  setupWireless(TANDO_VERSION);
 }
 
 void loop() {
+  updateWireless();
   uint32_t now = millis();
 
   // Serial test / presentation tools.

@@ -67,8 +67,9 @@ class SketchToolsTest(unittest.TestCase):
         self.run_helper("package", output)
         with zipfile.ZipFile(output) as archive:
             self.assertEqual(set(archive.namelist()), {f"{SKETCH}/{name}" for name in self.files})
-            for name, content in self.files.items():
-                self.assertEqual(archive.read(f"{SKETCH}/{name}").decode(), content)
+            for name in self.files:
+                directory = self.source if name in {"VERSION", "README.md"} else self.sketch
+                self.assertEqual(archive.read(f"{SKETCH}/{name}"), (directory / name).read_bytes())
 
     def test_stage_rejects_output_that_overlaps_source(self):
         for destination in (self.source, self.sketch, self.root):
