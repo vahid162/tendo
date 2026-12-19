@@ -500,7 +500,7 @@ RIGHT RST = GPIO17
 
 ### TTP223
 
-I/O = GPIO8. GPIO9 is ADC1_CH8 for the divided adapter input (~2.5 V with a fixed 5 V adapter and two 330 ohm resistors, common ground). Require 250 ms at >=1800 mV to connect or <=800 mV to disconnect. Never feed raw VBUS into it.
+I/O = GPIO8. GPIO9 is ADC1_CH8 for the divided adapter input (~2.5 V with a fixed 5 V adapter and two 330 ohm resistors, common ground). Require 250 ms at >=1800 mV to connect and 500 ms at <=800 mV to resume. Never feed raw VBUS into it.
 
 ### RC522
 
@@ -613,7 +613,7 @@ Micro Idle
 
 Rules:
 
-- SLEEP is persistent while the SLEEP tag or the debounced charger input is present. Both use the same interaction and sleep credit rules. Only releasing both starts Wake.
+- SLEEP is persistent while the SLEEP tag or the debounced charger input is present. Both use the same entry and credit rules. While a charger is connected, suspend wireless, touch, RFID and LED, then freeze the closed eyes and pause active time. Resume services after GPIO9 stays low for 500 ms. Only releasing both starts Wake.
 - PET, FOOD, Unknown RFID, Care Requests, and autonomous personality must not visually override persistent SLEEP.
 - Stage Unlock and Completion may become pending while SLEEP is active, but they **must not preempt the SLEEP visual**.
 - After both sleep sources are released and Wake finishes, pending System events are serviced normally.

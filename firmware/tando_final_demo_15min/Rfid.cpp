@@ -110,6 +110,17 @@ void updateRFID(uint32_t now) {
   dispatchTag(tag, now);
 }
 
+void suspendRfid() {
+  rfid.PCD_AntennaOff();
+  rfid.PCD_SoftPowerDown();
+  rfidNoCardSince = 0;
+}
+
+void resumeRfid() {
+  rfid.PCD_SoftPowerUp();
+  rfid.PCD_AntennaOn();
+}
+
 void setupRfid() {
   // ----------------------------------------------------------
   // RC522

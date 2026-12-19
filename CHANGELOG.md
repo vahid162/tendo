@@ -2,6 +2,12 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.17.0-rc.1
+
+- Suspend Wi-Fi, OTA, command processing, touch input, the RC522 and the reaction LED on confirmed charger presence. Keep tag-only sleep connected.
+- Hold the closed eyes in panel memory, pause active demo time and use timer-driven light sleep for GPIO9 checks. Backlights remain powered on seven-pin displays.
+- Begin restoring services after 500 ms of continuous low voltage, including debounce. Wi-Fi association takes additional time. Supply loss still causes a cold boot.
+
 ## v0.16.0-rc.1
 
 - Reduce the CPU clock to 80 MHz and cap rendering at eight frames per second after four seconds of persistent tag or charger sleep. Yield briefly between polls while waiting for a frame.

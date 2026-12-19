@@ -66,6 +66,11 @@ void triggerLedPulse(uint8_t peak, uint8_t repeats, uint32_t now) {
 }
 
 void updateReactionLed(uint32_t now) {
+  if (chargerConnected()) {
+    ledPulseActive = false;
+    setReactionLedDuty(0);
+    return;
+  }
   uint8_t duty = LED_BASE_DUTY;
 
   if (ledPulseActive) {
@@ -433,7 +438,9 @@ void updateChargerSense(uint32_t now) {
   if (high != chargerSample) {
     chargerSample = high;
     chargerSampleSince = now;
-  } else if (high != externalPower && now - chargerSampleSince >= CHARGER_STABLE_MS) {
+  } else if (high != externalPower &&
+             now - chargerSampleSince >= (high ? CHARGER_STABLE_MS : CHARGER_RESUME_MS)) {
+    if (!high) tandoLog.printf("CHARGER LOW stableMs=%lu\n", (unsigned long)(now - chargerSampleSince));
     setChargerConnected(high, now);
   }
   if (externalPower && reaction == R_SLEEP) lastInteractionMs = now;

@@ -22,6 +22,8 @@ constexpr uint32_t CHARGER_ON_MV = 1800;
 constexpr uint32_t CHARGER_OFF_MV = 800;
 constexpr uint32_t CHARGER_POLL_MS = 25;
 constexpr uint32_t CHARGER_STABLE_MS = 250;
+constexpr uint32_t CHARGER_RESUME_MS = 500;  // Includes release debounce.
+constexpr uint32_t CHARGER_NAP_US = 25000;
 #define RFID_SCK    10
 #define RFID_MISO   11
 #define RFID_MOSI   12

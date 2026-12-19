@@ -24,5 +24,6 @@ bool registerCareCredit(uint8_t careBit, const char *label, uint32_t now);
 bool grantSleepCreditForInput(uint32_t now);
 void updateSleepNeedState(uint32_t now);
 void updateDemoClock(uint32_t now);
+void pauseDemoForCharge(uint32_t now);
 void setupDemoStorage();
 void restoreDemoRuntime(uint32_t now);

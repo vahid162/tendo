@@ -36,7 +36,8 @@ inline int digitalRead(int pin) { return pin == 8 && level; }
 inline int digitalPinToInterrupt(int pin) { return pin; }
 inline void attachInterrupt(int, void (*handler)(), int) { edgeHandler = handler; }
 inline bool ledcAttach(int, int, int) { return true; }
-inline void ledcWrite(int, int) {}
+static int ledDuty;
+inline void ledcWrite(int, int duty) { ledDuty = duty; }
 inline long random(long lo, long) { return lo; }
 inline long random(long) { return 0; }
 

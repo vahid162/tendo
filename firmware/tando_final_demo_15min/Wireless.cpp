@@ -136,6 +136,21 @@ bool confirmNetworkTrial() {
   return true;
 }
 
+bool suspendWireless() {
+  if (online) {
+    stopLogServer();
+    ArduinoOTA.end();
+    online = false;
+  }
+  // An unconfirmed network must not replace the saved one on resume.
+  change = Change::None;
+  memset(&candidate, 0, sizeof candidate);
+  memset(line, 0, sizeof line);
+  receiving = invalid = false;
+  used = 0;
+  return WiFi.mode(WIFI_OFF);
+}
+
 void setupWireless(const char *version) {
   firmware = version;
   Preferences p;
@@ -149,7 +164,12 @@ void setupWireless(const char *version) {
     report();
     return;
   }
-  configureLogServer(s.verifier);
+  // TLS configuration lives across radio restarts.
+  static bool logConfigured;
+  if (!logConfigured) {
+    configureLogServer(s.verifier);
+    logConfigured = true;
+  }
   ArduinoOTA.setHostname(host);
   ArduinoOTA.setPasswordHash(s.verifier);
   ArduinoOTA.onStart([]() {

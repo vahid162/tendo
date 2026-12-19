@@ -512,6 +512,14 @@ void updateStageByTime(uint32_t now) {
   }
 }
 
+void pauseDemoForCharge(uint32_t now) {
+  if (!demoClockRunning || completionFlag) return;
+  savedActiveMs = getActiveElapsedMs(now);
+  demoClockRunning = false;
+  activeRunStartMs = 0;
+  savePersistentState(now);
+}
+
 void updateDemoClock(uint32_t now) {
   if (!demoStarted || completionFlag) {
     return;

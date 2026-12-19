@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "Diagnostics.h"
 #include <esp_system.h>
+#include <esp_sleep.h>
 #include "TandoConfig.h"
 #include "Demo.h"
 #include "Reactions.h"
@@ -12,9 +13,9 @@
 #include "Wireless.h"
 
 #define TANDO_VERSION_MAJOR 0
-#define TANDO_VERSION_MINOR 16
+#define TANDO_VERSION_MINOR 17
 #define TANDO_VERSION_PATCH 0
-#define TANDO_VERSION "0.16.0-rc.1"
+#define TANDO_VERSION "0.17.0-rc.1"
 
 // Tando firmware entry point; subsystem state is owned by its modules.
 uint32_t lastFrame = 0;
@@ -67,16 +68,71 @@ void setup() {
 
   printDemoStatus(now);
   printSerialHelp();
-  setupWireless(TANDO_VERSION);
+}
+
+// Only the charge input and the timer are needed once the eyes close.
+// Panel RAM retains the last frame without SPI traffic.
+static bool chargePaused, frozenEyes, radioStarted, radioOff = true;
+static uint32_t napCount;
+
+static void chargeNap() {
+  if (radioOff && esp_sleep_enable_timer_wakeup(CHARGER_NAP_US) == ESP_OK) {
+    const esp_err_t result = esp_light_sleep_start();
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+    if (result == ESP_OK) {
+      ++napCount;
+      delay(1);  // Allow the RTOS idle task to run between sleep intervals.
+      return;
+    }
+  }
+  delay(CHARGER_POLL_MS);
+}
+
+static void syncChargeMode(uint32_t now) {
+  if (chargerConnected() == chargePaused) return;
+  chargePaused = chargerConnected();
+  if (chargePaused) {
+    napCount = 0;
+    detachInterrupt(digitalPinToInterrupt(TOUCH_PIN));
+    suspendRfid();
+    updateReactionLed(now);
+    radioOff = !radioStarted || suspendWireless();
+    radioStarted = false;
+    tandoLog.printf("CHARGE PAUSE wifiOff=%d rfid=off touch=off led=off\n", radioOff);
+    return;
+  }
+
+  if (frozenEyes) notifyUserInteraction(now);
+  frozenEyes = false;
+  restoreAwakePower();
+  resumeRfid();
+  lastRfidPoll = millis();  // Give the RF field a full poll period to settle.
+  setupTouch();             // A contact held through sleep needs a release.
+  lastTouchPoll = millis();
+  while (Serial.available()) Serial.read();  // Ignore commands sent while asleep.
+  tandoLog.printf("CHARGE RESUME naps=%lu\n", (unsigned long)napCount);
 }
 
 void loop() {
-  updateWireless();
   uint32_t now = millis();
-
-  // Serial test / presentation tools.
   updateChargerSense(now);
-  updateSerial(now);
+  syncChargeMode(now);
+  if (frozenEyes) {
+    chargeNap();
+    return;
+  }
+  if (!chargePaused) {
+    // Defer Wi-Fi on a plugged-in cold boot until GPIO9 has been qualified.
+    if (!radioStarted && now >= CHARGER_RESUME_MS && chargerMilliVolts() < CHARGER_ON_MV) {
+      setupWireless(TANDO_VERSION);
+      radioStarted = true;
+    }
+    if (radioStarted) {
+      updateWireless();
+      updateSerial(millis());
+    }
+  }
+  now = millis();
 
   // Update active demo timer + stage gates + NVS checkpoint.
   updateDemoClock(now);
@@ -88,12 +144,12 @@ void loop() {
   servicePendingUserReaction(now);
 
   // Inputs.
-  if ((now - lastTouchPoll) >= TOUCH_POLL_MS) {
+  if (!chargePaused && (now - lastTouchPoll) >= TOUCH_POLL_MS) {
     lastTouchPoll = now;
     updateTouch(now);
   }
 
-  if ((now - lastRfidPoll) >= RFID_POLL_MS) {
+  if (!chargePaused && (now - lastRfidPoll) >= RFID_POLL_MS) {
     lastRfidPoll = now;
     updateRFID(now);
   }
@@ -148,4 +204,9 @@ void loop() {
 
   renderDisplay(true, now);
   renderDisplay(false, now);
+  if (chargePaused && reaction == R_SLEEP && now - reactionStart >= SLEEP_SETTLED_MS) {
+    pauseDemoForCharge(now);
+    frozenEyes = true;
+    tandoLog.println("CHARGE STATIC EYES");
+  }
 }

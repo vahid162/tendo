@@ -7,7 +7,12 @@ struct MFRC522 {
   const byte *card;
   constexpr MFRC522(int, int) : uid{}, card(nullptr) {}
   void PCD_Init() {}
-  StatusCode PICC_WakeupA(byte *, byte *) { return card ? STATUS_OK : STATUS_TIMEOUT; }
+  bool poweredDown = false, antenna = true;
+  void PCD_AntennaOff() { antenna = false; }
+  void PCD_AntennaOn() { antenna = true; }
+  void PCD_SoftPowerDown() { poweredDown = true; }
+  void PCD_SoftPowerUp() { poweredDown = false; }
+  StatusCode PICC_WakeupA(byte *, byte *) { return card && antenna && !poweredDown ? STATUS_OK : STATUS_TIMEOUT; }
   bool PICC_ReadCardSerial() {
     if (!card) return false;
     uid.size = 4;
