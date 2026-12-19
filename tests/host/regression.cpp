@@ -101,6 +101,84 @@ static int checkCareEyes() {
   return 0;
 }
 
+static int checkChargerSleep() {
+  setupDemoStorage();
+  resetDemoState(0);
+  reaction = R_NONE;
+  settling = false;
+  clearPendingUserVisuals();
+  powerSense = true;
+  tick = 0xffffff80u;
+  setupChargerSense();
+  updateChargerSense(tick + 249);
+  CHECK(!sleepHeld());
+  updateChargerSense(tick + 250);
+  CHECK(sleepHeld() && chargerConnected() && !sleepTagPresent && reaction == R_SLEEP);
+  powerSense = false;
+  updateChargerSense(500);
+  powerSense = true;
+  updateChargerSense(620);
+  CHECK(chargerConnected() && !sleepWakeStart);
+  updateEyeTargets(4000);
+  CHECK(sleepCloseTarget == 1.0f);
+  handlePetEvent(4100);
+  handleFoodEvent(1, 4200);
+  CHECK(!demoStarted && !visualCredits && !pendingPetVisual && !pendingFoodVisual);
+  powerSense = false;
+  updateChargerSense(4750);
+  updateChargerSense(4999);
+  CHECK(chargerConnected() && !sleepWakeStart);
+  updateChargerSense(5000);
+  CHECK(sleepWakeStart == 5000);
+  setChargerConnected(true, 5300);
+  CHECK(sleepWakeStart == 0 && sleepHeld());
+  updateReaction(7000);
+  CHECK(reaction == R_SLEEP);
+  handleSleepEvent(7100);
+  setChargerConnected(false, 7200);
+  CHECK(sleepTagPresent && !chargerConnected() && !sleepWakeStart);
+  setChargerConnected(true, 7300);
+  releaseSleepTag(7400);
+  CHECK(sleepHeld() && !sleepTagPresent && !sleepWakeStart);
+  updateSleepNeedState(7100 + SLEEP_CREDIT_WINDOW_START_MS);
+  CHECK(!sleepCreditedThisStage());
+  uint32_t unplug = 10000 + SLEEP_CREDIT_WINDOW_START_MS;
+  setChargerConnected(false, unplug);
+  updateReaction(unplug + SLEEP_WAKE_MS - 1);
+  CHECK(reaction == R_SLEEP && !sleepHeld());
+  updateReaction(unplug + SLEEP_WAKE_MS);
+  CHECK(reaction == R_NONE);
+  setChargerConnected(true, unplug + SLEEP_WAKE_MS + 10);
+  CHECK(pendingSleepVisual);
+  setChargerConnected(false, unplug + SLEEP_WAKE_MS + 100);
+  CHECK(!pendingSleepVisual && !sleepHeld());
+
+  // A real card holds sleep independently, grants its usual credit, and
+  // must not wake Tando while the charger still owns the visual.
+  uint32_t now = unplug + SLEEP_WAKE_MS + 1000;
+  rfid.card = SLEEP_UID;
+  updateRFID(now);
+  CHECK(sleepTagPresent && reaction == R_SLEEP && sleepCreditedThisStage());
+  setChargerConnected(true, now + 50);
+  rfid.card = nullptr;
+  updateRFID(now + 100);
+  updateRFID(now + 700);
+  CHECK(!sleepTagPresent && chargerConnected() && !sleepWakeStart);
+  pendingCompletion = true;
+  servicePendingSystemReaction(now + 800);
+  CHECK(reaction == R_SLEEP && pendingCompletion);
+  setChargerConnected(false, now + 900);
+  updateReaction(now + 900 + SLEEP_WAKE_MS);
+  servicePendingSystemReaction(now + 900 + SLEEP_WAKE_MS);
+  CHECK(reaction == R_COMPLETE && !pendingCompletion);
+  setChargerConnected(true, now + 3000);
+  CHECK(pendingSleepVisual && reaction == R_COMPLETE);
+  updateReaction(now + 8000);
+  servicePendingUserReaction(now + 8300);
+  CHECK(reaction == R_SLEEP && !pendingSleepVisual);
+  return 0;
+}
+
 int main() {
   setupDemoStorage();
   setupTouch();
@@ -198,5 +276,5 @@ int main() {
   setupDemoStorage();
   CHECK(prefs.active == 1 && visualCredits == 0);
   CHECK(prefs.stores[0].fields[0] == 3 && prefs.stores[0].fields[3] == 1);
-  return 0;
+  return checkChargerSleep();
 }

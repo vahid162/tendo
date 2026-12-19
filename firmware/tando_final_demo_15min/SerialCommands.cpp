@@ -16,6 +16,9 @@ void printDemoStatus(uint32_t now) {
 
   tandoLog.println();
   tandoLog.println("---------- TANDO STATUS ----------");
+  tandoLog.printf("Charger GPIO%u raw=%d connected=%d sleepTag=%d sleepHeld=%d\n",
+                  unsigned(CHARGER_SENSE_PIN), digitalRead(CHARGER_SENSE_PIN),
+                  chargerConnected(), sleepTagPresent, sleepHeld());
   tandoLog.print("Demo started: ");
   tandoLog.println(demoStarted ? "YES" : "NO");
   tandoLog.print("Clock running: ");
@@ -154,8 +157,8 @@ void runDemoCommand(char c, uint32_t now) {
       break;
 
     case 's':
-      if (reaction == R_SLEEP && sleepTagPresent) {
-        beginSleepWake(now);
+      if (sleepTagPresent) {
+        releaseSleepTag(now);
       } else if (!reactionIsBusy()) {
         handleSleepEvent(now);
       }

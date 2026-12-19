@@ -15,11 +15,12 @@ struct Log {
 
 static uint32_t tick;
 static bool level;
+static bool powerSense;
 static void (*edgeHandler)();
 inline uint32_t millis() { return tick; }
 inline void delay(unsigned) {}
 inline void pinMode(int, int) {}
-inline int digitalRead(int pin) { return pin == 8 && level; }
+inline int digitalRead(int pin) { return pin == 9 ? powerSense : pin == 8 && level; }
 inline int digitalPinToInterrupt(int pin) { return pin; }
 inline void attachInterrupt(int, void (*handler)(), int) { edgeHandler = handler; }
 inline bool ledcAttach(int, int, int) { return true; }

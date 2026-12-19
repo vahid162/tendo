@@ -98,6 +98,9 @@ void updateReactionLed(uint32_t now) {
 }
 
 bool sleepTagPresent = false;
+static bool externalPower = false;
+bool chargerConnected() { return externalPower; }
+bool sleepHeld() { return sleepTagPresent || externalPower; }
 uint32_t sleepWakeStart = 0;
 Reaction reaction = R_NONE;
 uint32_t reactionStart = 0;
@@ -179,19 +182,22 @@ void startSleepReaction(uint32_t now) {
   clearBlinkForExclusiveReaction();
   reaction = R_SLEEP;
   reactionStart = now;
-  sleepTagPresent = true;
   sleepWakeStart = 0;
 
-  tandoLog.println("SLEEP STATE ENTERED - WAITING FOR TAG REMOVAL");
+  tandoLog.println("SLEEP STATE ENTERED");
 }
 
-void beginSleepWake(uint32_t now) {
-  if (reaction != R_SLEEP) return;
-  if (!sleepTagPresent && sleepWakeStart != 0) return;
-
-  sleepTagPresent = false;
+static void releaseSleepIfIdle(uint32_t now) {
+  if (sleepHeld()) return;
+  pendingSleepVisual = false;
+  if (reaction != R_SLEEP || sleepWakeStart != 0) return;
   sleepWakeStart = now;
-  tandoLog.println("SLEEP TAG REMOVED -> WAKE UP");
+  tandoLog.println("SLEEP RELEASED -> WAKE UP");
+}
+
+void releaseSleepTag(uint32_t now) {
+  sleepTagPresent = false;
+  releaseSleepIfIdle(now);
 }
 
 void startConfusedReaction(uint32_t now) {
@@ -297,18 +303,15 @@ void handleFoodEvent(uint8_t foodNumber, uint32_t now) {
   }
 }
 
-void handleSleepEvent(uint32_t now) {
+static void requestSleepVisual(uint32_t now) {
   if (hungerPromptActive) interruptTrackedHungerPromptForRetry(now);
   if (petRequestPromptActive) interruptTrackedPetRequestForRetry(now);
   interruptAutonomousForInteraction(now);
-  notifyUserInteraction(now);
   triggerLedPulse(LED_REACTION_PEAK, 1, now);
-  grantSleepCreditForAcceptedTag(now);
 
-  // The physical SLEEP tag is persistent. Once R_SLEEP starts, no other
-  // user/system reaction may visually preempt it. A system reaction already
-  // in progress may finish before Sleep begins; later system events queue.
-  sleepTagPresent = true;
+  // Both sources hold the same animation, including during a pending
+  // system event. Reconnecting while waking cancels the wake timer.
+  sleepWakeStart = 0;
   pendingPetVisual = false;
   pendingFoodVisual = 0;
   pendingConfusedVisual = false;
@@ -334,6 +337,40 @@ void handleSleepEvent(uint32_t now) {
     } else {
       pendingSleepVisual = true;
     }
+  }
+}
+
+void handleSleepEvent(uint32_t now) {
+  sleepTagPresent = true;
+  notifyUserInteraction(now);
+  grantSleepCreditForAcceptedTag(now);
+  requestSleepVisual(now);
+}
+
+static void setChargerConnected(bool connected, uint32_t now) {
+  if (connected == externalPower) return;
+  externalPower = connected;
+  tandoLog.println(connected ? "CHARGER CONNECTED" : "CHARGER REMOVED");
+  if (!connected) releaseSleepIfIdle(now);
+  else if (!sleepTagPresent) requestSleepVisual(now);
+}
+
+static bool chargerSample;
+static uint32_t chargerSampleSince;
+
+void setupChargerSense() {
+  pinMode(CHARGER_SENSE_PIN, INPUT_PULLDOWN);
+  chargerSample = digitalRead(CHARGER_SENSE_PIN) == HIGH;
+  chargerSampleSince = millis();
+}
+
+void updateChargerSense(uint32_t now) {
+  bool high = digitalRead(CHARGER_SENSE_PIN) == HIGH;
+  if (high != chargerSample) {
+    chargerSample = high;
+    chargerSampleSince = now;
+  } else if (high != externalPower && now - chargerSampleSince >= CHARGER_STABLE_MS) {
+    setChargerConnected(high, now);
   }
 }
 
@@ -384,11 +421,10 @@ void servicePendingUserReaction(uint32_t now) {
   if (reactionIsBusy()) return;
   if (!userReactionCanStart(now)) return;
 
-  // SLEEP is the highest-priority user state, but only start it while the
-  // physical tag is still considered present.
+  // A request cancelled before the handoff must not put Tando to sleep.
   if (pendingSleepVisual) {
     pendingSleepVisual = false;
-    if (sleepTagPresent) {
+    if (sleepHeld()) {
       startSleepReaction(now);
       return;
     }
@@ -415,7 +451,6 @@ void servicePendingUserReaction(uint32_t now) {
 
 void finishReaction(uint32_t now) {
   if (reaction == R_SLEEP) {
-    sleepTagPresent = false;
     sleepWakeStart = 0;
   }
 
@@ -451,8 +486,7 @@ void updateReaction(uint32_t now) {
       break;
 
     case R_SLEEP:
-      // Persistent state: never auto-finish while the SLEEP tag is present.
-      if (!sleepTagPresent) {
+      if (!sleepHeld()) {
         if (sleepWakeStart == 0) {
           sleepWakeStart = now;
         }

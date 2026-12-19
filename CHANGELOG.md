@@ -2,6 +2,12 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.14.0-rc.1
+
+- Use the persistent Sleep animation for a dedicated active-high 3.3 V charger-present signal on GPIO9. Debounce both edges for 250 ms, including power-up. External input sensing hardware is required.
+- Wake only after the tag and charger have both gone. Keep sleep credits and interaction timing tied to the existing tag rules.
+- Report the raw and debounced charger state and both sleep sources over USB and Wi-Fi. Preserve the existing progress storage and OTA partition layout.
+
 ## v0.13.0-rc.1
 
 - Add one authenticated TLS-PSK console on TCP 3233. Stream application logs and status, replay up to 4096 bytes of current-boot history, and opt into live card identifiers for the session.

@@ -41,13 +41,7 @@ void printUid() {
 }
 
 static void releaseCard(uint32_t now) {
-  if (rfidLatchedIsSleep) {
-    if (reaction == R_SLEEP) beginSleepWake(now);
-    else {
-      sleepTagPresent = false;
-      pendingSleepVisual = false;
-    }
-  }
+  if (rfidLatchedIsSleep) releaseSleepTag(now);
   latchedUid.size = 0;
   rfidLatchedIsSleep = false;
   rfidNoCardSince = 0;
@@ -107,7 +101,7 @@ void updateRFID(uint32_t now) {
   else if (uidMatches(SLEEP_UID, SLEEP_UID_SIZE)) tag = Tag::Sleep;
 
   rfidLatchedIsSleep = tag == Tag::Sleep;
-  if (reaction == R_SLEEP && !sleepTagPresent && !rfidLatchedIsSleep) {
+  if (reaction == R_SLEEP && !sleepHeld() && !rfidLatchedIsSleep) {
     afterWake = tag;
     tandoLog.println("RFID REPLACEMENT QUEUED UNTIL WAKE");
     return;

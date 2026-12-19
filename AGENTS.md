@@ -500,7 +500,7 @@ RIGHT RST = GPIO17
 
 ### TTP223
 
-I/O = GPIO8. GPIO9 is unused.
+I/O = GPIO8. GPIO9 is an active-high 3.3 V charger-present input with internal pull-down. Never feed raw VBUS into it.
 
 ### RC522
 
@@ -584,7 +584,7 @@ Persistent `R_SLEEP` is an absolute visual lock:
 - PET/FOOD/Unknown remain blocked while Sleep is active
 - Care Requests and autonomous personality remain blocked
 - Stage Unlock and Completion remain pending; they must NOT preempt Sleep
-- after SLEEP tag removal and Wake completion, service pending System reactions normally
+- after both sleep sources are released and Wake completes, service pending System reactions normally
 - do not reintroduce Sleep preemption unless explicitly requested
 
 ---
@@ -613,10 +613,10 @@ Micro Idle
 
 Rules:
 
-- SLEEP is persistent while the SLEEP tag is present.
+- SLEEP is persistent while the SLEEP tag or the debounced charger input is present. Charger presence alone does not grant tag credit or count as user activity.
 - PET, FOOD, Unknown RFID, Care Requests, and autonomous personality must not visually override persistent SLEEP.
 - Stage Unlock and Completion may become pending while SLEEP is active, but they **must not preempt the SLEEP visual**.
-- After the SLEEP tag is removed and Wake finishes, pending System events are serviced normally.
+- After both sleep sources are released and Wake finishes, pending System events are serviced normally.
 - every active real/system reaction owns the display; Care Request overlays, generic autonomous visuals, Progress Ring, and ambient Blink must not leak into it
 - ordinary short reactions may be queued/coalesced when appropriate.
 - repeated pending events should not create an unbounded stale animation queue.

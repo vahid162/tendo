@@ -761,7 +761,7 @@ void updateEyeTargets(uint32_t now) {
   // SLEEP: natural drowsy settling -> persistent closed state -> wake on tag removal
   // ----------------------------------------------------------
   if (reaction == R_SLEEP) {
-    if (sleepTagPresent) {
+    if (sleepHeld()) {
       // The gaze becomes slower and settles before the eyelids fully close.
       float calm = smoothStep(clamp01((float)elapsed / 2600.0f));
       float sleepySway = sinf(elapsed * 0.0032f) * 2.2f * (1.0f - calm);
@@ -795,7 +795,7 @@ void updateEyeTargets(uint32_t now) {
         sleepCloseTarget = 1.0f;
       }
     } else {
-      // Tag is gone: open softly and return to the living idle state.
+        // All sleep sources released. Open softly and return to idle.
       uint32_t wakeElapsed = (sleepWakeStart == 0) ? 0 : (now - sleepWakeStart);
       float p = smoothStep(clamp01((float)wakeElapsed / (float)SLEEP_WAKE_MS));
 
@@ -903,12 +903,12 @@ void drawZSymbol(int x, int y, int s, uint16_t color) {
 }
 
 void drawSleepGraphics(bool leftSide, uint32_t now) {
-  if (leftSide || reaction != R_SLEEP || !sleepTagPresent) return;
+  if (leftSide || reaction != R_SLEEP || !sleepHeld()) return;
 
   uint32_t elapsed = now - reactionStart;
   if (elapsed < 3200) return;
 
-  // Keep the Z marks gently floating for as long as the tag remains present.
+  // Keep the Z marks floating until all sleep sources are released.
   float t = (float)(elapsed - 3200) / 1000.0f;
   float floatY = fmodf(t * 9.0f, 18.0f);
 

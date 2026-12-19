@@ -12,9 +12,9 @@
 #include "Wireless.h"
 
 #define TANDO_VERSION_MAJOR 0
-#define TANDO_VERSION_MINOR 13
+#define TANDO_VERSION_MINOR 14
 #define TANDO_VERSION_PATCH 0
-#define TANDO_VERSION "0.13.0-rc.1"
+#define TANDO_VERSION "0.14.0-rc.1"
 
 // Tando firmware entry point; subsystem state is owned by its modules.
 uint32_t lastFrame = 0;
@@ -37,6 +37,7 @@ void setup() {
   tandoLog.println("REACTION LED READY");
 
   setupTouch();
+  setupChargerSense();
   setupRfid();
   setupDemoStorage();
 
@@ -74,6 +75,7 @@ void loop() {
   uint32_t now = millis();
 
   // Serial test / presentation tools.
+  updateChargerSense(now);
   updateSerial(now);
 
   // Update active demo timer + stage gates + NVS checkpoint.
