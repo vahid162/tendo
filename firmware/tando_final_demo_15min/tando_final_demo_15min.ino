@@ -12,9 +12,9 @@
 #include "Wireless.h"
 
 #define TANDO_VERSION_MAJOR 0
-#define TANDO_VERSION_MINOR 15
+#define TANDO_VERSION_MINOR 16
 #define TANDO_VERSION_PATCH 0
-#define TANDO_VERSION "0.15.0-rc.2"
+#define TANDO_VERSION "0.16.0-rc.1"
 
 // Tando firmware entry point; subsystem state is owned by its modules.
 uint32_t lastFrame = 0;
@@ -123,18 +123,21 @@ void loop() {
     chooseIdleLook(now);
   }
 
+  updateSleepPower(now);
   updateBlink(now);
-  updateEyeTargets(now);
   updateReactionLed(now);
 
   // ----------------------------------------------------------
   // Render interval cap. Actual throughput depends on SPI and rendering.
   // ----------------------------------------------------------
-  if ((now - lastFrame) < FRAME_MS) {
+  const uint32_t frameMs = frameIntervalMs();
+  if (now - lastFrame < frameMs) {
+    if (frameMs == SLEEP_FRAME_MS) delay(2);  // Yield between polls, not for a whole frame.
     return;
   }
 
   lastFrame = now;
+  updateEyeTargets(now);
 
   float dt = (float)(now - previousFrameTime) / 1000.0f;
   previousFrameTime = now;

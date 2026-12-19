@@ -122,6 +122,10 @@ static int checkChargerSleep() {
   CHECK(chargerConnected() && !sleepWakeStart);
   updateEyeTargets(4000);
   CHECK(sleepCloseTarget == 1.0f);
+  updateSleepPower(reactionStart + SLEEP_SETTLED_MS - 1);
+  CHECK(frameIntervalMs() == FRAME_MS && cpuMHz == 240 && !clockChanges);
+  updateSleepPower(reactionStart + SLEEP_SETTLED_MS);
+  CHECK(frameIntervalMs() == 125 && cpuMHz == 80 && clockChanges == 1);
   handlePetEvent(4100);
   handleFoodEvent(1, 4200);
   CHECK(demoStarted && demoClockRunning && !visualCredits && !pendingPetVisual && !pendingFoodVisual);
@@ -137,6 +141,8 @@ static int checkChargerSleep() {
   CHECK(chargerConnected() && !sleepWakeStart);
   updateChargerSense(5000);
   CHECK(sleepWakeStart == 5000);
+  updateSleepPower(5000);
+  CHECK(cpuMHz == 240 && frameIntervalMs() == FRAME_MS && clockChanges == 2);
   powerMv = 2550;
   updateChargerSense(5050);
   powerMv = 1200;
@@ -152,9 +158,17 @@ static int checkChargerSleep() {
   handleSleepEvent(7100);
   setChargerConnected(false, 7200);
   CHECK(sleepTagPresent && !chargerConnected() && !sleepWakeStart);
+  updateSleepPower(7200);
+  CHECK(cpuMHz == 80 && frameIntervalMs() == SLEEP_FRAME_MS);
   setChargerConnected(true, 7300);
   releaseSleepTag(7400);
   CHECK(sleepHeld() && !sleepTagPresent && !sleepWakeStart);
+  updateSleepPower(7400);
+  CHECK(clockChanges == 3 && cpuMHz == 80);
+  restoreAwakePower();  // OTA start
+  CHECK(cpuMHz == 240 && frameIntervalMs() == FRAME_MS);
+  updateSleepPower(7500);  // OTA failed, normal loop resumes
+  CHECK(cpuMHz == 80 && frameIntervalMs() == SLEEP_FRAME_MS);
   const uint32_t eligible = activeRunStartMs + SLEEP_CREDIT_WINDOW_START_MS;
   updateChargerSense(eligible - 1);
   updateDemoClock(eligible - 1);
@@ -165,6 +179,8 @@ static int checkChargerSleep() {
   CHECK(sleepCreditedThisStage() && visualCredits == 1);
   uint32_t unplug = 10000 + SLEEP_CREDIT_WINDOW_START_MS;
   setChargerConnected(false, unplug);
+  updateSleepPower(unplug);
+  CHECK(cpuMHz == 240 && frameIntervalMs() == FRAME_MS);
   updateReaction(unplug + SLEEP_WAKE_MS - 1);
   CHECK(reaction == R_SLEEP && !sleepHeld());
   updateReaction(unplug + SLEEP_WAKE_MS);
@@ -194,9 +210,15 @@ static int checkChargerSleep() {
   CHECK(reaction == R_COMPLETE && !pendingCompletion);
   setChargerConnected(true, now + 3000);
   CHECK(pendingSleepVisual && reaction == R_COMPLETE);
+  updateSleepPower(now + 6000);
+  CHECK(cpuMHz == 240 && frameIntervalMs() == FRAME_MS);
   updateReaction(now + 8000);
   servicePendingUserReaction(now + 8300);
   CHECK(reaction == R_SLEEP && !pendingSleepVisual);
+  reactionStart = 0xffffff80u;
+  updateSleepPower(reactionStart + SLEEP_SETTLED_MS);
+  CHECK(cpuMHz == 80);
+  restoreAwakePower();
   return 0;
 }
 

@@ -16,6 +16,8 @@ void printDemoStatus(uint32_t now) {
 
   tandoLog.println();
   tandoLog.println("---------- TANDO STATUS ----------");
+  tandoLog.printf("POWER cpu=%luMHz frameMs=%lu\n", (unsigned long)getCpuFrequencyMhz(),
+                  (unsigned long)frameIntervalMs());
   tandoLog.printf("Charger GPIO%u mv=%lu raw=%u connected=%d sleepTag=%d sleepHeld=%d\n",
                   unsigned(CHARGER_SENSE_PIN), (unsigned long)chargerMilliVolts(),
                   unsigned(analogRead(CHARGER_SENSE_PIN)), chargerConnected(), sleepTagPresent, sleepHeld());

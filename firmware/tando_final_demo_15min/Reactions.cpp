@@ -104,6 +104,33 @@ bool sleepTagPresent = false;
 static bool externalPower = false;
 bool chargerConnected() { return externalPower; }
 bool sleepHeld() { return sleepTagPresent || externalPower; }
+
+// Run only from the Arduino loop, between SPI transactions. The OTA start
+// callback also runs there and restores the normal clock before writing flash.
+static bool reducedPower;
+static uint32_t awakeMHz;
+
+uint32_t frameIntervalMs() {
+  return reducedPower ? SLEEP_FRAME_MS : FRAME_MS;
+}
+
+static void setSleepPower(bool reduce) {
+  if (reducedPower == reduce) return;
+  if (reduce) awakeMHz = getCpuFrequencyMhz();
+  reducedPower = reduce;
+  const uint32_t target = reduce ? SLEEP_CPU_MHZ : awakeMHz;
+  const bool ok = setCpuFrequencyMhz(target);
+  tandoLog.printf("POWER %s cpu=%luMHz frameMs=%lu clockOk=%d\n",
+                  reduce ? "SLEEP" : "NORMAL", (unsigned long)getCpuFrequencyMhz(),
+                  (unsigned long)frameIntervalMs(), ok);
+}
+
+void restoreAwakePower() { setSleepPower(false); }
+
+void updateSleepPower(uint32_t now) {
+  setSleepPower(reaction == R_SLEEP && sleepHeld() &&
+                now - reactionStart >= SLEEP_SETTLED_MS);
+}
 uint32_t sleepWakeStart = 0;
 Reaction reaction = R_NONE;
 uint32_t reactionStart = 0;

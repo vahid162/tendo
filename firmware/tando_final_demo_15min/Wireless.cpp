@@ -1,6 +1,8 @@
 #include "Wireless.h"
 #include "Diagnostics.h"
 #include "Demo.h"
+#include "Reactions.h"
+#include <esp_wifi.h>
 #include <ArduinoOTA.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
@@ -84,7 +86,15 @@ void report() {
 }
 } // namespace
 
-void reportNetwork() { report(); }
+void reportNetwork() {
+  report();
+  if (!online) return;
+  wifi_ps_type_t ps;
+  if (esp_wifi_get_ps(&ps) == ESP_OK) {
+    tandoLog.printf("WiFi powerSave=%s\n", ps == WIFI_PS_MIN_MODEM ? "MIN_MODEM" :
+                    (ps == WIFI_PS_MAX_MODEM ? "MAX_MODEM" : "NONE"));
+  }
+}
 
 bool requestRestart() {
   if (receiving || change != Change::None) return false;
@@ -143,6 +153,7 @@ void setupWireless(const char *version) {
   ArduinoOTA.setHostname(host);
   ArduinoOTA.setPasswordHash(s.verifier);
   ArduinoOTA.onStart([]() {
+    restoreAwakePower();
     if (demoClockRunning) savePersistentState(millis());
     tandoLog.println("TANDO OTA START");
   });
@@ -151,6 +162,8 @@ void setupWireless(const char *version) {
   WiFi.persistent(false);
   WiFi.setHostname(host);
   WiFi.mode(WIFI_STA);
+  // Keep the station reachable for multicast discovery, logs and OTA.
+  if (!WiFi.setSleep(WIFI_PS_MIN_MODEM)) tandoLog.println("WiFi power save unavailable");
   WiFi.setAutoReconnect(true);
   WiFi.begin(s.ssid, s.pass);
   lastAttempt = millis();

@@ -14,6 +14,14 @@ struct Log {
 } Serial;
 
 static uint32_t tick;
+static uint32_t cpuMHz = 240;
+static unsigned clockChanges;
+inline uint32_t getCpuFrequencyMhz() { return cpuMHz; }
+inline bool setCpuFrequencyMhz(uint32_t mhz) {
+  ++clockChanges;
+  cpuMHz = mhz;
+  return true;
+}
 static bool level;
 static uint32_t powerMv;
 constexpr int ADC_11db = 3;

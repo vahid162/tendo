@@ -2,6 +2,12 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.16.0-rc.1
+
+- Reduce the CPU clock to 80 MHz and cap rendering at eight frames per second after four seconds of persistent tag or charger sleep. Yield briefly between polls while waiting for a frame.
+- Restore the previous clock and normal rendering for Wake and OTA. Keep Wi-Fi modem power saving, network diagnostics and input polling available.
+- Report actual CPU frequency, frame interval and Wi-Fi power-save mode. Firmware cannot bridge a supply interruption.
+
 ## v0.15.0-rc.2
 
 - Report raw ADC readings alongside millivolts in charger status. Compare weak pull-up and pull-down readings once at boot to help distinguish an open GPIO9 lead from a connected divider. Exclude probe readings from the sleep decision.

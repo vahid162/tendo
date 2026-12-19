@@ -121,5 +121,8 @@ const uint32_t COOLDOWN_MS = 800;
 // RFID removal debounce and main-loop polling intervals.
 const uint32_t RFID_REARM_MS = 500;
 const uint32_t FRAME_MS = 34;
+constexpr uint32_t SLEEP_SETTLED_MS = 4000;  // Eyelids finish closing at 3600 ms.
+constexpr uint32_t SLEEP_FRAME_MS = 125;
+constexpr uint32_t SLEEP_CPU_MHZ = 80;
 const uint32_t TOUCH_POLL_MS = 20;
 const uint32_t RFID_POLL_MS = 80;
