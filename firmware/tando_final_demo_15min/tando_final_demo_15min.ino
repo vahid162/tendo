@@ -12,9 +12,9 @@
 #include "Wireless.h"
 
 #define TANDO_VERSION_MAJOR 0
-#define TANDO_VERSION_MINOR 14
+#define TANDO_VERSION_MINOR 15
 #define TANDO_VERSION_PATCH 0
-#define TANDO_VERSION "0.14.0-rc.1"
+#define TANDO_VERSION "0.15.0-rc.1"
 
 // Tando firmware entry point; subsystem state is owned by its modules.
 uint32_t lastFrame = 0;
@@ -56,7 +56,7 @@ void setup() {
   tandoLog.print("TANDO FIRMWARE v");
   tandoLog.println(TANDO_VERSION);
   tandoLog.println("TANDO FINAL 30-MIN DEMO READY");
-  tandoLog.println("No cat | 2 Food Tags | Persistent Sleep Tag State");
+  tandoLog.println("No cat | 2 Food Tags | Persistent Sleep (Tag or Charger)");
   tandoLog.println("Interaction Manager + TTP223 PET + Progress Ring + NVS + LED Pulse");
   tandoLog.println("============================================");
 
@@ -102,7 +102,7 @@ void loop() {
   servicePendingUserReaction(now);
 
   // SLEEP credit/request thresholds use only Stage-local Active Demo Time.
-  // This runs after inputs so an accepted tag at 06:00+ can resolve the need
+  // This runs after inputs so a sleep input at 06:00+ can resolve the need
   // in the same loop, and it never resumes the demo clock by itself.
   updateSleepNeedState(now);
 

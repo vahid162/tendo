@@ -21,6 +21,7 @@ bool reactionIsBusy();
 void clearBlinkForExclusiveReaction();
 bool sleepHeld();
 bool chargerConnected();
+uint32_t chargerMilliVolts();
 void setupChargerSense();
 void updateChargerSense(uint32_t now);
 void releaseSleepTag(uint32_t now);

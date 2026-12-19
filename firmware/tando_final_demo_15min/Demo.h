@@ -21,7 +21,7 @@ void resetDemoState(uint32_t now);
 void notifyUserInteraction(uint32_t now);
 void printProgressState();
 bool registerCareCredit(uint8_t careBit, const char *label, uint32_t now);
-bool grantSleepCreditForAcceptedTag(uint32_t now);
+bool grantSleepCreditForInput(uint32_t now);
 void updateSleepNeedState(uint32_t now);
 void updateDemoClock(uint32_t now);
 void setupDemoStorage();

@@ -500,7 +500,7 @@ RIGHT RST = GPIO17
 
 ### TTP223
 
-I/O = GPIO8. GPIO9 is an active-high 3.3 V charger-present input with internal pull-down. Never feed raw VBUS into it.
+I/O = GPIO8. GPIO9 is ADC1_CH8 for the divided adapter input (~2.5 V with a fixed 5 V adapter and two 330 ohm resistors, common ground). Require 250 ms at >=1800 mV to connect or <=800 mV to disconnect. Never feed raw VBUS into it.
 
 ### RC522
 
@@ -613,7 +613,7 @@ Micro Idle
 
 Rules:
 
-- SLEEP is persistent while the SLEEP tag or the debounced charger input is present. Charger presence alone does not grant tag credit or count as user activity.
+- SLEEP is persistent while the SLEEP tag or the debounced charger input is present. Both use the same interaction and sleep credit rules. Only releasing both starts Wake.
 - PET, FOOD, Unknown RFID, Care Requests, and autonomous personality must not visually override persistent SLEEP.
 - Stage Unlock and Completion may become pending while SLEEP is active, but they **must not preempt the SLEEP visual**.
 - After both sleep sources are released and Wake finishes, pending System events are serviced normally.
@@ -657,9 +657,9 @@ Repeated care interactions still produce reactions but do not add duplicate prog
 
 - Every Stage has its own independent SLEEP credit bit; reset it with the current-stage care mask.
 - All SLEEP thresholds use Stage-local **Active Demo Time**, not wall-clock `millis()` timing.
-- Before Stage-local 06:00, a SLEEP tag must enter/keep normal persistent `R_SLEEP`, with normal LED feedback and **zero** Progress.
+- Before Stage-local 06:00, a SLEEP tag or connected charger must enter/keep normal persistent `R_SLEEP`, with normal LED feedback and **zero** Progress.
 - From 06:00 inclusive until 10:00 exclusive, the first real persistent SLEEP earns exactly one SLEEP credit for the Stage.
-- If an already-present SLEEP tag keeps Tando in `R_SLEEP` while Active Demo Time crosses 06:00, grant that credit once without requiring RFID re-arm/re-presentation.
+- If either input keeps Tando in `R_SLEEP` while Active Demo Time crosses 06:00, grant that credit once without requiring RFID re-arm/re-presentation.
 - At 09:00 inclusive, arm the persistent Sleep Request only when the Stage SLEEP credit is still missing. It must be visually distinct from actual `R_SLEEP`, keep both eyes visible with roughly 35-55% heavy upper-lid closure, and must not add Progress, pulse the LED, count as interaction, or resume Active Demo Time.
 - A real user reaction may temporarily cover Sleep Request. If the SLEEP need remains unsatisfied, the request returns afterward.
 - A valid SLEEP during an armed request resolves it, starts normal persistent `R_SLEEP`, and earns exactly one credit.

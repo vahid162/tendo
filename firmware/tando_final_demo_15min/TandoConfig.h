@@ -16,8 +16,11 @@
 const uint32_t TFT_INIT_HZ = 1000000;
 const uint32_t TFT_DRAW_HZ = 40000000;
 #define TOUCH_PIN   8
-// Dedicated, level-shifted 3.3 V adapter-present signal. Never use raw VBUS.
+// ADC1_CH8, divided adapter input (~2.5 V). Never use raw VBUS.
 constexpr uint8_t CHARGER_SENSE_PIN = 9;
+constexpr uint32_t CHARGER_ON_MV = 1800;
+constexpr uint32_t CHARGER_OFF_MV = 800;
+constexpr uint32_t CHARGER_POLL_MS = 25;
 constexpr uint32_t CHARGER_STABLE_MS = 250;
 #define RFID_SCK    10
 #define RFID_MISO   11

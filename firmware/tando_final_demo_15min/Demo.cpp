@@ -383,7 +383,7 @@ void autoFillPetAndFoodCreditsForClosingStage() {
   }
 }
 
-bool grantSleepCreditForAcceptedTag(uint32_t now) {
+bool grantSleepCreditForInput(uint32_t now) {
   if (sleepCreditedThisStage() || completionFlag) {
     return registerCareCredit(CARE_SLEEP_BIT, "SLEEP", now);
   }
@@ -415,18 +415,17 @@ void updateSleepNeedState(uint32_t now) {
     tandoLog.println(currentStage);
   }
 
-  // Required held-tag edge case: do not make the user remove and re-present a
-  // SLEEP tag that was already keeping Tando in persistent R_SLEEP at 06:00.
+  // Either physical input may already be holding Sleep at 06:00.
   if (creditWindowOpen &&
       !sleepCreditedThisStage() &&
       reaction == R_SLEEP &&
-      sleepTagPresent) {
+      sleepHeld()) {
     if (registerCareCredit(CARE_SLEEP_BIT, "SLEEP", now)) {
       if (sleepRequestPending) {
         sleepRequestPending = false;
         tandoLog.println("SLEEP REQUEST RESOLVED");
       }
-      tandoLog.println("SLEEP CREDIT GRANTED FROM ACTIVE HELD TAG");
+      tandoLog.println("SLEEP CREDIT GRANTED FROM HELD INPUT");
     }
   }
 

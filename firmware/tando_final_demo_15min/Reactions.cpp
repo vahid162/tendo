@@ -6,6 +6,9 @@
 #include "Eyes.h"
 #include <esp_arduino_version.h>
 #include <math.h>
+#ifdef ARDUINO_ARCH_ESP32
+#include <driver/rtc_io.h>
+#endif
 
 // Owns exclusive real/system reactions, pending visuals, Sleep, and LED feedback.
 
@@ -340,38 +343,60 @@ static void requestSleepVisual(uint32_t now) {
   }
 }
 
-void handleSleepEvent(uint32_t now) {
-  sleepTagPresent = true;
+static void acceptSleepInput(uint32_t now) {
   notifyUserInteraction(now);
-  grantSleepCreditForAcceptedTag(now);
+  grantSleepCreditForInput(now);
   requestSleepVisual(now);
 }
+
+void handleSleepEvent(uint32_t now) {
+  bool alreadyHeld = sleepHeld();
+  sleepTagPresent = true;
+  if (!alreadyHeld) acceptSleepInput(now);
+}
+
+static uint32_t chargerMv;
+uint32_t chargerMilliVolts() { return chargerMv; }
 
 static void setChargerConnected(bool connected, uint32_t now) {
   if (connected == externalPower) return;
   externalPower = connected;
-  tandoLog.println(connected ? "CHARGER CONNECTED" : "CHARGER REMOVED");
+  tandoLog.printf("CHARGER %s mv=%lu\n", connected ? "CONNECTED" : "REMOVED",
+                  (unsigned long)chargerMv);
   if (!connected) releaseSleepIfIdle(now);
-  else if (!sleepTagPresent) requestSleepVisual(now);
+  else if (!sleepTagPresent) acceptSleepInput(now);
 }
 
 static bool chargerSample;
 static uint32_t chargerSampleSince;
+static uint32_t lastChargerPoll;
 
 void setupChargerSense() {
-  pinMode(CHARGER_SENSE_PIN, INPUT_PULLDOWN);
-  chargerSample = digitalRead(CHARGER_SENSE_PIN) == HIGH;
-  chargerSampleSince = millis();
+  // Arduino-ESP32 requires an initialized channel for per-pin attenuation.
+  analogRead(CHARGER_SENSE_PIN);
+  analogSetPinAttenuation(CHARGER_SENSE_PIN, ADC_11db);
+#ifdef ARDUINO_ARCH_ESP32
+  // Preserve a low idle level even on boards without a divider fitted.
+  rtc_gpio_pulldown_en((gpio_num_t)CHARGER_SENSE_PIN);
+#endif
+  chargerMv = analogReadMilliVolts(CHARGER_SENSE_PIN);
+  chargerSample = chargerMv >= CHARGER_ON_MV;
+  chargerSampleSince = lastChargerPoll = millis();
 }
 
 void updateChargerSense(uint32_t now) {
-  bool high = digitalRead(CHARGER_SENSE_PIN) == HIGH;
+  if (now - lastChargerPoll < CHARGER_POLL_MS) return;
+  lastChargerPoll = now;
+  chargerMv = analogReadMilliVolts(CHARGER_SENSE_PIN);
+  // A sample between thresholds cancels an unconfirmed transition.
+  bool high = externalPower ? chargerMv > CHARGER_OFF_MV : chargerMv >= CHARGER_ON_MV;
   if (high != chargerSample) {
     chargerSample = high;
     chargerSampleSince = now;
   } else if (high != externalPower && now - chargerSampleSince >= CHARGER_STABLE_MS) {
     setChargerConnected(high, now);
   }
+  if (externalPower && reaction == R_SLEEP) lastInteractionMs = now;
 }
 
 void handleUnknownRfidEvent(uint32_t now) {

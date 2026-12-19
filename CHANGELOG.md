@@ -2,6 +2,12 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.15.0-rc.1
+
+- Read the divided charger input on GPIO9 in millivolts. Require 250 ms at or above 1800 mV to connect and at or below 800 mV to disconnect. Report voltage in status and transition logs.
+- Apply the sleep tag's activity and stage credit rules to charger sleep, including a continuous hold across minute six. Overlapping inputs share a single sleep session.
+- Use only a verified divided input with common ground. A power interruption during adapter switching still restarts the board.
+
 ## v0.14.0-rc.1
 
 - Use the persistent Sleep animation for a dedicated active-high 3.3 V charger-present signal on GPIO9. Debounce both edges for 250 ms, including power-up. External input sensing hardware is required.
