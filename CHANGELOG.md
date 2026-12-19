@@ -2,6 +2,10 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.15.0-rc.2
+
+- Report raw ADC readings alongside millivolts in charger status. Compare weak pull-up and pull-down readings once at boot to help distinguish an open GPIO9 lead from a connected divider. Exclude probe readings from the sleep decision.
+
 ## v0.15.0-rc.1
 
 - Read the divided charger input on GPIO9 in millivolts. Require 250 ms at or above 1800 mV to connect and at or below 800 mV to disconnect. Report voltage in status and transition logs.

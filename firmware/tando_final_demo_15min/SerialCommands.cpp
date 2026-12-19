@@ -16,9 +16,9 @@ void printDemoStatus(uint32_t now) {
 
   tandoLog.println();
   tandoLog.println("---------- TANDO STATUS ----------");
-  tandoLog.printf("Charger GPIO%u mv=%lu connected=%d sleepTag=%d sleepHeld=%d\n",
+  tandoLog.printf("Charger GPIO%u mv=%lu raw=%u connected=%d sleepTag=%d sleepHeld=%d\n",
                   unsigned(CHARGER_SENSE_PIN), (unsigned long)chargerMilliVolts(),
-                  chargerConnected(), sleepTagPresent, sleepHeld());
+                  unsigned(analogRead(CHARGER_SENSE_PIN)), chargerConnected(), sleepTagPresent, sleepHeld());
   tandoLog.print("Demo started: ");
   tandoLog.println(demoStarted ? "YES" : "NO");
   tandoLog.print("Clock running: ");

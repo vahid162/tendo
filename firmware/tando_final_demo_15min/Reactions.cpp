@@ -376,8 +376,21 @@ void setupChargerSense() {
   analogRead(CHARGER_SENSE_PIN);
   analogSetPinAttenuation(CHARGER_SENSE_PIN, ADC_11db);
 #ifdef ARDUINO_ARCH_ESP32
-  // Preserve a low idle level even on boards without a divider fitted.
-  rtc_gpio_pulldown_en((gpio_num_t)CHARGER_SENSE_PIN);
+  // Probe only at boot, before debounce. A low-impedance divider barely
+  // moves with weak pulls. An open lead follows them. Never drive the pin.
+  const gpio_num_t pin = (gpio_num_t)CHARGER_SENSE_PIN;
+  const bool upOk = rtc_gpio_pulldown_dis(pin) == ESP_OK &&
+                    rtc_gpio_pullup_en(pin) == ESP_OK;
+  delayMicroseconds(500);
+  const unsigned upRaw = analogRead(CHARGER_SENSE_PIN);
+  const long upMv = analogReadMilliVolts(CHARGER_SENSE_PIN);
+  const bool upOff = rtc_gpio_pullup_dis(pin) == ESP_OK;
+  const bool downOk = rtc_gpio_pulldown_en(pin) == ESP_OK;
+  delayMicroseconds(500);
+  const unsigned downRaw = analogRead(CHARGER_SENSE_PIN);
+  const long downMv = analogReadMilliVolts(CHARGER_SENSE_PIN);
+  tandoLog.printf("CHARGER PROBE ok=%d upRaw=%u upMv=%ld downRaw=%u downMv=%ld\n",
+                  upOk && upOff && downOk, upRaw, upMv, downRaw, downMv);
 #endif
   chargerMv = analogReadMilliVolts(CHARGER_SENSE_PIN);
   chargerSample = chargerMv >= CHARGER_ON_MV;
