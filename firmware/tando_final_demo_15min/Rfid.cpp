@@ -1,4 +1,5 @@
 #include "Rfid.h"
+#include "Diagnostics.h"
 #include "TandoConfig.h"
 #include "Demo.h"
 #include "Reactions.h"
@@ -50,7 +51,7 @@ static void releaseCard(uint32_t now) {
   latchedUid.size = 0;
   rfidLatchedIsSleep = false;
   rfidNoCardSince = 0;
-  Serial.println("RFID READY");
+  tandoLog.println("RFID READY");
 }
 
 static void dispatchTag(Tag tag, uint32_t now) {
@@ -58,11 +59,11 @@ static void dispatchTag(Tag tag, uint32_t now) {
     case Tag::Food1: handleFoodEvent(1, now); break;
     case Tag::Food2: handleFoodEvent(2, now); break;
     case Tag::Sleep:
-      Serial.println("SLEEP TAG ACCEPTED");
+      tandoLog.println("SLEEP TAG ACCEPTED");
       handleSleepEvent(now);
       break;
     case Tag::Unknown:
-      Serial.println("UNKNOWN RFID TAG");
+      tandoLog.println("UNKNOWN RFID TAG");
       handleUnknownRfidEvent(now);
       break;
     case Tag::None: break;
@@ -98,6 +99,7 @@ void updateRFID(uint32_t now) {
   if (latchedUid.size) releaseCard(now);
   latchedUid = rfid.uid;
   printUid();
+  logLiveCard(rfid.uid.uidByte, rfid.uid.size);
 
   Tag tag = Tag::Unknown;
   if (uidMatches(FOOD1_UID, FOOD1_UID_SIZE)) tag = Tag::Food1;
@@ -107,7 +109,7 @@ void updateRFID(uint32_t now) {
   rfidLatchedIsSleep = tag == Tag::Sleep;
   if (reaction == R_SLEEP && !sleepTagPresent && !rfidLatchedIsSleep) {
     afterWake = tag;
-    Serial.println("RFID REPLACEMENT QUEUED UNTIL WAKE");
+    tandoLog.println("RFID REPLACEMENT QUEUED UNTIL WAKE");
     return;
   }
   afterWake = Tag::None;
@@ -121,5 +123,5 @@ void setupRfid() {
   SPI.begin(RFID_SCK, RFID_MISO, RFID_MOSI, RFID_SS);
   rfid.PCD_Init();
   delay(20);
-  Serial.println("RC522 READY");
+  tandoLog.println("RC522 READY");
 }

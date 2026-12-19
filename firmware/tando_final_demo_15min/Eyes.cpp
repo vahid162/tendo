@@ -1,4 +1,5 @@
 #include "Eyes.h"
+#include "Diagnostics.h"
 #include "TandoConfig.h"
 #include "Demo.h"
 #include "Reactions.h"
@@ -349,13 +350,13 @@ void startAutonomous(uint8_t state, uint32_t now) {
 
   rememberAutonomous(state);
 
-  Serial.print("AUTONOMOUS -> ");
-  Serial.print(autonomousStateName(state));
-  Serial.print(" variant=");
-  Serial.print(autonomousVariant);
-  Serial.print(" duration=");
-  Serial.print(autonomousDuration);
-  Serial.println(" ms");
+  tandoLog.print("AUTONOMOUS -> ");
+  tandoLog.print(autonomousStateName(state));
+  tandoLog.print(" variant=");
+  tandoLog.print(autonomousVariant);
+  tandoLog.print(" duration=");
+  tandoLog.print(autonomousDuration);
+  tandoLog.println(" ms");
 }
 
 void updateAutonomous(uint32_t now) {
@@ -1323,7 +1324,7 @@ void setupEyes() {
   // Canvas
   // ----------------------------------------------------------
   if (frame.getBuffer() == nullptr) {
-    Serial.println("FATAL: CANVAS ALLOCATION FAILED");
+    tandoLog.println("FATAL: CANVAS ALLOCATION FAILED");
     while (true) delay(1000);
   }
 
@@ -1339,24 +1340,24 @@ void setupEyes() {
   digitalWrite(LEFT_RST, HIGH);
   pinMode(RIGHT_RST, OUTPUT);
   digitalWrite(RIGHT_RST, HIGH);
-  Serial.printf("GC9A01 CLK=%d DATA=%d | L DC/CS/RST=%d/%d/%d R=%d/%d/%d\n",
+  tandoLog.printf("GC9A01 CLK=%d DATA=%d | L DC/CS/RST=%d/%d/%d R=%d/%d/%d\n",
                 TFT_SCLK, TFT_MOSI, LEFT_DC, LEFT_CS, LEFT_RST, RIGHT_DC, RIGHT_CS, RIGHT_RST);
 #if TANDO_SOFT_SPI
-  Serial.println("EYES software SPI (diagnostic mode)");
+  tandoLog.println("EYES software SPI (diagnostic mode)");
 #else
   if (!displaySPI.begin(TFT_SCLK, -1, TFT_MOSI, -1)) {
     while (true) {
-      Serial.println("FATAL: display HSPI pin setup failed");
+      tandoLog.println("FATAL: display HSPI pin setup failed");
       delay(2000);
     }
   }
-  Serial.printf("EYES HSPI init=%lu draw=%lu Hz\n", (unsigned long)TFT_INIT_HZ,
+  tandoLog.printf("EYES HSPI init=%lu draw=%lu Hz\n", (unsigned long)TFT_INIT_HZ,
                 (unsigned long)TFT_DRAW_HZ);
 #endif
-  Serial.println("EYES init LEFT");
+  tandoLog.println("EYES init LEFT");
   leftDisplay.begin(TFT_INIT_HZ);
   leftDisplay.setRotation(0);
-  Serial.println("EYES init RIGHT");
+  tandoLog.println("EYES init RIGHT");
   rightDisplay.begin(TFT_INIT_HZ);
   rightDisplay.setRotation(0);
 
@@ -1387,6 +1388,6 @@ void setupEyes() {
   leftDisplay.setSPISpeed(TFT_DRAW_HZ);
   rightDisplay.setSPISpeed(TFT_DRAW_HZ);
 #endif
-  Serial.printf("EYES canvas=%dx%d ring inset=%d px\n", FRAME_W, FRAME_H, RING_INSET);
-  Serial.println("EYES init and clear sent (no display readback)");
+  tandoLog.printf("EYES canvas=%dx%d ring inset=%d px\n", FRAME_W, FRAME_H, RING_INSET);
+  tandoLog.println("EYES init and clear sent (no display readback)");
 }

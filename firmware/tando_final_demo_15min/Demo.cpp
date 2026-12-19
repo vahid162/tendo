@@ -1,4 +1,5 @@
 #include "Demo.h"
+#include "Diagnostics.h"
 #include "TandoConfig.h"
 #include "Reactions.h"
 #include "CareRequests.h"
@@ -126,7 +127,7 @@ void savePersistentState(uint32_t now) {
     saved = prefs.putBytes(journalKey, &r, sizeof(r)) == sizeof(r) &&
             commitProgress(r);
   }
-  if (!saved) Serial.println("WARNING: NVS save incomplete");
+  if (!saved) tandoLog.println("WARNING: NVS save incomplete");
   lastNvsCheckpointElapsed = r.elapsed;
 }
 
@@ -172,10 +173,10 @@ void loadPersistentState() {
   ProgressRecord r = {};
   if (prefs.isKey(journalKey)) {
     if (prefs.getBytes(journalKey, &r, sizeof(r)) != sizeof(r)) {
-      Serial.println("FATAL: unreadable NVS recovery record");
+      tandoLog.println("FATAL: unreadable NVS recovery record");
       while (true) delay(1000);
     }
-    Serial.println(commitProgress(r) ? "NVS: interrupted save recovered"
+    tandoLog.println(commitProgress(r) ? "NVS: interrupted save recovered"
                                      : "WARNING: using pending NVS record");
   } else {
     r = readProgress();
@@ -278,9 +279,9 @@ void resetDemoState(uint32_t now) {
 
   savePersistentState(now);
 
-  Serial.println();
-  Serial.println("*** DEMO STATE RESET ***");
-  Serial.println("Next user interaction starts Stage 1 timer.");
+  tandoLog.println();
+  tandoLog.println("*** DEMO STATE RESET ***");
+  tandoLog.println("Next user interaction starts Stage 1 timer.");
 }
 
 void notifyUserInteraction(uint32_t now) {
@@ -294,46 +295,46 @@ void notifyUserInteraction(uint32_t now) {
     demoStarted = true;
     savedActiveMs = 0;
     lastNvsCheckpointElapsed = 0;
-    Serial.println("DEMO CLOCK STARTED");
+    tandoLog.println("DEMO CLOCK STARTED");
   }
 
   if (!demoClockRunning) {
     demoClockRunning = true;
     activeRunStartMs = now;
-    Serial.println("DEMO CLOCK RESUMED");
+    tandoLog.println("DEMO CLOCK RESUMED");
   }
 }
 
 void printProgressState() {
   float pct = ((float)visualCredits / (float)TOTAL_VISUAL_CREDITS) * 100.0f;
 
-  Serial.print("STAGE: ");
-  Serial.print(currentStage);
-  Serial.print(" | PROGRESS: ");
-  Serial.print(visualCredits);
-  Serial.print("/9 = ");
-  Serial.print(pct, 1);
-  Serial.println("%");
+  tandoLog.print("STAGE: ");
+  tandoLog.print(currentStage);
+  tandoLog.print(" | PROGRESS: ");
+  tandoLog.print(visualCredits);
+  tandoLog.print("/9 = ");
+  tandoLog.print(pct, 1);
+  tandoLog.println("%");
 }
 
 bool registerCareCredit(uint8_t careBit, const char *label, uint32_t now) {
   if (completionFlag) {
-    Serial.print(label);
-    Serial.println(" -> REACTION ONLY (DEMO COMPLETE)");
+    tandoLog.print(label);
+    tandoLog.println(" -> REACTION ONLY (DEMO COMPLETE)");
     return false;
   }
 
   if ((stageCareMask & careBit) != 0) {
-    Serial.print(label);
-    Serial.println(" -> REACTION ONLY (ALREADY CREDITED IN THIS STAGE)");
+    tandoLog.print(label);
+    tandoLog.println(" -> REACTION ONLY (ALREADY CREDITED IN THIS STAGE)");
     return false;
   }
 
   uint8_t stageCap = currentStage * 3;
 
   if (visualCredits >= stageCap) {
-    Serial.print(label);
-    Serial.println(" -> REACTION ONLY (STAGE PROGRESS FULL)");
+    tandoLog.print(label);
+    tandoLog.println(" -> REACTION ONLY (STAGE PROGRESS FULL)");
     return false;
   }
 
@@ -347,8 +348,8 @@ bool registerCareCredit(uint8_t careBit, const char *label, uint32_t now) {
   triggerRingPulse(now);
   savePersistentState(now);
 
-  Serial.print(label);
-  Serial.println(" -> +1 PROGRESS");
+  tandoLog.print(label);
+  tandoLog.println(" -> +1 PROGRESS");
   printProgressState();
 
   return true;
@@ -369,16 +370,16 @@ void autoFillPetAndFoodCreditsForClosingStage() {
       visualCredits = TOTAL_VISUAL_CREDITS;
     }
 
-    Serial.print("STAGE ");
-    Serial.print(currentStage);
-    Serial.print(" AUTO-FILL ->");
-    if (missing & CARE_PET_BIT) Serial.print(" PET");
-    if (missing & CARE_FOOD_BIT) Serial.print(" FOOD");
-    Serial.println(" (SLEEP NOT AUTO-FILLED)");
+    tandoLog.print("STAGE ");
+    tandoLog.print(currentStage);
+    tandoLog.print(" AUTO-FILL ->");
+    if (missing & CARE_PET_BIT) tandoLog.print(" PET");
+    if (missing & CARE_FOOD_BIT) tandoLog.print(" FOOD");
+    tandoLog.println(" (SLEEP NOT AUTO-FILLED)");
   } else if (!sleepCreditedThisStage()) {
-    Serial.print("STAGE ");
-    Serial.print(currentStage);
-    Serial.println(" CLOSE -> SLEEP NOT AUTO-FILLED");
+    tandoLog.print("STAGE ");
+    tandoLog.print(currentStage);
+    tandoLog.println(" CLOSE -> SLEEP NOT AUTO-FILLED");
   }
 }
 
@@ -388,14 +389,14 @@ bool grantSleepCreditForAcceptedTag(uint32_t now) {
   }
 
   if (!sleepCreditWindowOpen(now)) {
-    Serial.println("SLEEP -> REACTION ONLY (BEFORE 06:00)");
+    tandoLog.println("SLEEP -> REACTION ONLY (BEFORE 06:00)");
     return false;
   }
 
   bool granted = registerCareCredit(CARE_SLEEP_BIT, "SLEEP", now);
   if (granted && sleepRequestPending) {
     sleepRequestPending = false;
-    Serial.println("SLEEP REQUEST RESOLVED");
+    tandoLog.println("SLEEP REQUEST RESOLVED");
   }
 
   return granted;
@@ -410,8 +411,8 @@ void updateSleepNeedState(uint32_t now) {
   bool creditWindowOpen = sleepCreditWindowOpen(now);
   if (creditWindowOpen && sleepCreditWindowAnnouncedStage != currentStage) {
     sleepCreditWindowAnnouncedStage = currentStage;
-    Serial.print("SLEEP CREDIT WINDOW OPEN - STAGE ");
-    Serial.println(currentStage);
+    tandoLog.print("SLEEP CREDIT WINDOW OPEN - STAGE ");
+    tandoLog.println(currentStage);
   }
 
   // Required held-tag edge case: do not make the user remove and re-present a
@@ -423,9 +424,9 @@ void updateSleepNeedState(uint32_t now) {
     if (registerCareCredit(CARE_SLEEP_BIT, "SLEEP", now)) {
       if (sleepRequestPending) {
         sleepRequestPending = false;
-        Serial.println("SLEEP REQUEST RESOLVED");
+        tandoLog.println("SLEEP REQUEST RESOLVED");
       }
-      Serial.println("SLEEP CREDIT GRANTED FROM ACTIVE HELD TAG");
+      tandoLog.println("SLEEP CREDIT GRANTED FROM ACTIVE HELD TAG");
     }
   }
 
@@ -447,8 +448,8 @@ void updateSleepNeedState(uint32_t now) {
     cancelAutonomous();
     clearBlinkForExclusiveReaction();
 
-    Serial.print("SLEEP REQUEST ARMED - STAGE ");
-    Serial.println(currentStage);
+    tandoLog.print("SLEEP REQUEST ARMED - STAGE ");
+    tandoLog.println(currentStage);
   }
 }
 
@@ -505,9 +506,9 @@ void updateStageByTime(uint32_t now) {
     chooseIdleLook(now);
     savePersistentState(now);
 
-    Serial.println();
-    Serial.print("TIME GATE -> STAGE ");
-    Serial.println(currentStage);
+    tandoLog.println();
+    tandoLog.print("TIME GATE -> STAGE ");
+    tandoLog.println(currentStage);
     printProgressState();
   }
 }
@@ -525,7 +526,7 @@ void updateDemoClock(uint32_t now) {
       updateStageByTime(now);
       savePersistentState(now);
 
-      Serial.println("DEMO CLOCK PAUSED - waiting for interaction");
+      tandoLog.println("DEMO CLOCK PAUSED - waiting for interaction");
     }
   }
 
@@ -543,7 +544,7 @@ void setupDemoStorage() {
   // NVS
   // ----------------------------------------------------------
   if (!prefs.begin("tandoDemo", false)) {
-    Serial.println("FATAL: NVS / Preferences open failed");
+    tandoLog.println("FATAL: NVS / Preferences open failed");
     while (true) delay(1000);
   }
 
@@ -552,14 +553,14 @@ void setupDemoStorage() {
   const uint32_t storedVersion = prefs.getUInt("ver", 0);
   if (storedVersion != 0 && storedVersion != NVS_STATE_VERSION) {
     prefs.end();
-    Serial.printf("NVS: preserving tandoDemo v%lu, using tandoTTPv5\n",
+    tandoLog.printf("NVS: preserving tandoDemo v%lu, using tandoTTPv5\n",
                   (unsigned long)storedVersion);
     if (!prefs.begin("tandoTTPv5", false)) {
-      Serial.println("FATAL: cannot open tandoTTPv5");
+      tandoLog.println("FATAL: cannot open tandoTTPv5");
       while (true) delay(1000);
     }
   } else {
-    Serial.println("NVS: using tandoDemo");
+    tandoLog.println("NVS: using tandoDemo");
   }
   loadPersistentState();
 }

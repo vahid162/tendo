@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "Diagnostics.h"
 #include <esp_system.h>
 #include "TandoConfig.h"
 #include "Demo.h"
@@ -11,9 +12,9 @@
 #include "Wireless.h"
 
 #define TANDO_VERSION_MAJOR 0
-#define TANDO_VERSION_MINOR 12
+#define TANDO_VERSION_MINOR 13
 #define TANDO_VERSION_PATCH 0
-#define TANDO_VERSION "0.12.0-rc.1"
+#define TANDO_VERSION "0.13.0-rc.1"
 
 // Tando firmware entry point; subsystem state is owned by its modules.
 uint32_t lastFrame = 0;
@@ -25,15 +26,15 @@ void setup() {
   Serial.setRxBufferSize(1024);
   Serial.begin(115200);
   delay(500);
-  Serial.println("TANDO PRE-RELEASE v" TANDO_VERSION " | TTP223");
-  Serial.printf("ESP reset reason=%d\n", (int)esp_reset_reason());
+  tandoLog.println("TANDO PRE-RELEASE v" TANDO_VERSION " | TTP223");
+  tandoLog.printf("ESP reset reason=%d\n", (int)esp_reset_reason());
 
   randomSeed((uint32_t)esp_random());
 
   setupEyes();
 
   setupReactionLed();
-  Serial.println("REACTION LED READY");
+  tandoLog.println("REACTION LED READY");
 
   setupTouch();
   setupRfid();
@@ -49,14 +50,14 @@ void setup() {
   syncPetRequestStage(now);
   previousFrameTime = now;
 
-  Serial.println();
-  Serial.println("============================================");
-  Serial.print("TANDO FIRMWARE v");
-  Serial.println(TANDO_VERSION);
-  Serial.println("TANDO FINAL 30-MIN DEMO READY");
-  Serial.println("No cat | 2 Food Tags | Persistent Sleep Tag State");
-  Serial.println("Interaction Manager + TTP223 PET + Progress Ring + NVS + LED Pulse");
-  Serial.println("============================================");
+  tandoLog.println();
+  tandoLog.println("============================================");
+  tandoLog.print("TANDO FIRMWARE v");
+  tandoLog.println(TANDO_VERSION);
+  tandoLog.println("TANDO FINAL 30-MIN DEMO READY");
+  tandoLog.println("No cat | 2 Food Tags | Persistent Sleep Tag State");
+  tandoLog.println("Interaction Manager + TTP223 PET + Progress Ring + NVS + LED Pulse");
+  tandoLog.println("============================================");
 
   Serial.println("RFID MAP:");
   Serial.println("FOOD 1 = D6 68 15 AA");

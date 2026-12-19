@@ -1,4 +1,5 @@
 #include "Touch.h"
+#include "Diagnostics.h"
 #include "TandoConfig.h"
 #include "Reactions.h"
 
@@ -25,7 +26,7 @@ bool blockedBySleep() {
 }
 
 void printTouchDiagnostics(uint32_t now) {
-  Serial.printf("TTP223 GPIO%d raw=%s stable=%s hold=%lu ms releaseRequired=%u sleep=%u\n",
+  tandoLog.printf("TTP223 GPIO%d raw=%s stable=%s hold=%lu ms releaseRequired=%u sleep=%u\n",
                 TOUCH_PIN, digitalRead(TOUCH_PIN) ? "HIGH" : "LOW",
                 stableHigh ? "HIGH" : "LOW",
                 (unsigned long)(stableHigh ? now - holdSince : 0),
@@ -41,9 +42,9 @@ void setupTouch() {
   edgeHigh = rawHigh;
   edgeAt = rawSince;
   attachInterrupt(digitalPinToInterrupt(TOUCH_PIN), captureTouchEdge, CHANGE);
-  Serial.printf("TTP223 input configured: momentary HIGH, hold %lu ms, release to repeat\n",
+  tandoLog.printf("TTP223 input configured: momentary HIGH, hold %lu ms, release to repeat\n",
                 (unsigned long)PET_MIN_MS);
-  if (waitForRelease) Serial.println("HIGH at startup: release the pad before testing.");
+  if (waitForRelease) tandoLog.println("HIGH at startup: release the pad before testing.");
   printTouchDiagnostics(rawSince);
 }
 
@@ -72,7 +73,7 @@ void updateTouch(uint32_t now) {
   const bool settled = sampled - rawSince >= DEBOUNCE_MS;
   if (settled && stableHigh != rawHigh) {
     stableHigh = rawHigh;
-    Serial.println(stableHigh ? "TTP223 HIGH" : "TTP223 LOW");
+    tandoLog.println(stableHigh ? "TTP223 HIGH" : "TTP223 LOW");
   }
 
   // A falling edge exactly at 1000 ms also completes the hold. Do not
@@ -84,7 +85,7 @@ void updateTouch(uint32_t now) {
     waitForRelease = true;
     cooling = true;
     lastPet = sampled;
-    Serial.printf("TTP223 PET hold=%lu ms\n",
+    tandoLog.printf("TTP223 PET hold=%lu ms\n",
                   (unsigned long)(validEnd ? heldAtRelease : sampled - holdSince));
     handlePetEvent(now);
   }

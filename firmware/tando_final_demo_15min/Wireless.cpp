@@ -1,4 +1,5 @@
 #include "Wireless.h"
+#include "Diagnostics.h"
 #include "Demo.h"
 #include <ArduinoOTA.h>
 #include <ESPmDNS.h>
@@ -24,6 +25,10 @@ size_t used;
 bool receiving, invalid, configured, online;
 uint32_t inputStart, lastAttempt;
 const char *firmware;
+enum class Change { None, Restart, Pending, Trial };
+Change change;
+Settings candidate;
+uint32_t requestedAt;
 
 bool lowerHex(char c) {
   return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
@@ -48,6 +53,15 @@ bool decode(const char *src, char *out, size_t capacity) {
   return true;
 }
 
+bool saveSettings(const Settings &next) {
+  if (!valid(next)) return false;
+  Preferences p;
+  if (!p.begin(netSpace, false)) return false;
+  bool saved = p.putBytes(key, &next, sizeof next) == sizeof next;
+  p.end();
+  return saved;
+}
+
 bool storeInput() {
   char *pass = strchr(line, ':');
   if (!pass) return false;
@@ -59,21 +73,58 @@ bool storeInput() {
   if (strlen(hash) != 64 || !decode(line, next.ssid, sizeof next.ssid) ||
       !decode(pass, next.pass, sizeof next.pass)) return false;
   memcpy(next.verifier, hash, 64);
-  if (!valid(next)) return false;
-  Preferences p;
-  if (!p.begin(netSpace, false)) return false;
-  bool saved = p.putBytes(key, &next, sizeof next) == sizeof next;
-  p.end();
-  return saved;
+  return saveSettings(next);
 }
 
 void report() {
-  if (!configured) Serial.println("TANDO NET UNPAIRED");
-  else if (!online) Serial.println("TANDO NET CONNECTING");
-  else Serial.printf("TANDO NET ONLINE %s tando.local 3232 v%s slot=%s\n",
+  if (!configured) tandoLog.println("TANDO NET UNPAIRED");
+  else if (!online) tandoLog.println("TANDO NET CONNECTING");
+  else tandoLog.printf("TANDO NET ONLINE %s tando.local 3232 v%s slot=%s\n",
       WiFi.localIP().toString().c_str(), firmware, esp_ota_get_running_partition()->label);
 }
 } // namespace
+
+void reportNetwork() { report(); }
+
+bool requestRestart() {
+  if (receiving || change != Change::None) return false;
+  change = Change::Restart;
+  requestedAt = millis();
+  return true;
+}
+
+bool trialActive() { return change == Change::Trial; }
+
+// Keep the paired verifier. Test credentials live in RAM until a second
+// authenticated connection on the candidate network confirms reachability.
+bool requestNetworkTrial(char *payload) {
+  if (receiving || change != Change::None) return false;
+  char *pass = strchr(payload, ':');
+  if (!pass) return false;
+  *pass++ = 0;
+  Settings next = {};
+  if (!decode(payload, next.ssid, sizeof next.ssid) ||
+      !decode(pass, next.pass, sizeof next.pass)) return false;
+  Preferences p;
+  if (!p.begin(netSpace, true)) return false;
+  Settings saved = {};
+  bool ok = p.getBytes(key, &saved, sizeof saved) == sizeof saved && valid(saved);
+  p.end();
+  if (!ok) return false;
+  memcpy(next.verifier, saved.verifier, sizeof next.verifier);
+  if (!valid(next)) return false;
+  candidate = next;
+  change = Change::Pending;
+  requestedAt = millis();
+  return true;
+}
+
+bool confirmNetworkTrial() {
+  if (!trialActive() || !online || WiFi.SSID() != candidate.ssid || !saveSettings(candidate)) return false;
+  memset(&candidate, 0, sizeof candidate);
+  change = Change::None;
+  return true;
+}
 
 void setupWireless(const char *version) {
   firmware = version;
@@ -88,14 +139,15 @@ void setupWireless(const char *version) {
     report();
     return;
   }
+  configureLogServer(s.verifier);
   ArduinoOTA.setHostname(host);
   ArduinoOTA.setPasswordHash(s.verifier);
   ArduinoOTA.onStart([]() {
     if (demoClockRunning) savePersistentState(millis());
-    Serial.println("TANDO OTA START");
+    tandoLog.println("TANDO OTA START");
   });
-  ArduinoOTA.onEnd([]() { Serial.println("TANDO OTA END"); });
-  ArduinoOTA.onError([](ota_error_t error) { Serial.printf("TANDO OTA ERROR %u\n", unsigned(error)); });
+  ArduinoOTA.onEnd([]() { tandoLog.println("TANDO OTA END"); });
+  ArduinoOTA.onError([](ota_error_t error) { tandoLog.printf("TANDO OTA ERROR %u\n", unsigned(error)); });
   WiFi.persistent(false);
   WiFi.setHostname(host);
   WiFi.mode(WIFI_STA);
@@ -109,6 +161,7 @@ bool consumeWirelessCommand(char c) {
   if (!receiving) {
     if (c == 'n') { report(); return true; }
     if (c != '@') return false;
+    if (change != Change::None) { Serial.println("TANDO NET BUSY"); return true; }
     inputStart = millis();
     receiving = true;
     invalid = false;
@@ -140,11 +193,32 @@ void updateWireless() {
   if (receiving && now - inputStart >= inputMs) {
     receiving = false;
     memset(line, 0, sizeof line);
-    Serial.println("TANDO NET TIMEOUT");
+    tandoLog.println("TANDO NET TIMEOUT");
   }
   if (!configured) return;
+  if (change == Change::Restart && now - requestedAt >= 1200) {
+    if (demoClockRunning) savePersistentState(now);
+    ESP.restart();
+    return;
+  }
+  if (change == Change::Pending && now - requestedAt >= 1200) {
+    stopLogServer();
+    ArduinoOTA.end();
+    online = false;
+    change = Change::Trial;
+    requestedAt = lastAttempt = now;
+    WiFi.disconnect(true, false);
+    WiFi.begin(candidate.ssid, candidate.pass);
+    return;
+  }
+  if (trialActive() && now - requestedAt >= 120000) {
+    if (demoClockRunning) savePersistentState(now);
+    ESP.restart(); // Boot from the unchanged, previously paired credentials.
+    return;
+  }
   if (!WiFi.isConnected()) {
     if (online) {
+      stopLogServer();
       ArduinoOTA.end();
       online = false;
       lastAttempt = now;
@@ -160,7 +234,9 @@ void updateWireless() {
     ArduinoOTA.begin();
     MDNS.addServiceTxt("arduino", "tcp", "version", firmware);
     online = true;
+    startLogServer();
     report();
   }
-  ArduinoOTA.handle();
+  if (change == Change::None) ArduinoOTA.handle();
+  pollLogServer(firmware);
 }

@@ -1,4 +1,5 @@
 #include "CareRequests.h"
+#include "Diagnostics.h"
 #include "TandoConfig.h"
 #include "Demo.h"
 #include "Reactions.h"
@@ -144,15 +145,15 @@ void scheduleNextHungerRequest(uint32_t now, bool retrySoon) {
     ? (nextHungerRequestAt - stageWall)
     : 0;
 
-  Serial.print("HUNGER SCHEDULED: stage=");
-  Serial.print(currentStage);
-  Serial.print(" slot=");
-  Serial.print(hungerRequestSlot + 1);
-  Serial.print("/10 completed=");
-  Serial.print(hungerRequestsShown);
-  Serial.print("/10 in ");
-  Serial.print(delayMs / 1000UL);
-  Serial.println(" wall-s");
+  tandoLog.print("HUNGER SCHEDULED: stage=");
+  tandoLog.print(currentStage);
+  tandoLog.print(" slot=");
+  tandoLog.print(hungerRequestSlot + 1);
+  tandoLog.print("/10 completed=");
+  tandoLog.print(hungerRequestsShown);
+  tandoLog.print("/10 in ");
+  tandoLog.print(delayMs / 1000UL);
+  tandoLog.println(" wall-s");
 }
 
 void startHungerPrompt(uint32_t now, bool tracked) {
@@ -162,14 +163,14 @@ void startHungerPrompt(uint32_t now, bool tracked) {
   hungerPromptStart = now;
   hungerRetryPending = false;
 
-  Serial.print(tracked ? "*** HUNGER OVERLAY START " : "*** HUNGER OVERLAY PREVIEW ");
+  tandoLog.print(tracked ? "*** HUNGER OVERLAY START " : "*** HUNGER OVERLAY PREVIEW ");
   if (tracked) {
-    Serial.print(hungerRequestsShown + 1);
-    Serial.print("/");
-    Serial.print(HUNGER_REQUESTS_PER_STAGE);
-    Serial.print(" ");
+    tandoLog.print(hungerRequestsShown + 1);
+    tandoLog.print("/");
+    tandoLog.print(HUNGER_REQUESTS_PER_STAGE);
+    tandoLog.print(" ");
   }
-  Serial.println("- 10 s, eyes remain active ***");
+  tandoLog.println("- 10 s, eyes remain active ***");
 }
 
 void interruptTrackedHungerPromptForRetry(uint32_t now) {
@@ -229,8 +230,8 @@ void satisfyHungerNeedForStage(uint32_t now) {
   hungerRetryPending = false;
   nextHungerRequestAt = 0;
 
-  Serial.print("HUNGER NEED SATISFIED - STAGE ");
-  Serial.println(currentStage);
+  tandoLog.print("HUNGER NEED SATISFIED - STAGE ");
+  tandoLog.println(currentStage);
 }
 
 void completeTrackedHungerRequest(uint32_t now) {
@@ -248,12 +249,12 @@ void completeTrackedHungerRequest(uint32_t now) {
   careRequestNextAllowedWallMs =
     getCurrentCareStageWallMs(now) + CARE_REQUEST_VISUAL_COOLDOWN_MS;
 
-  Serial.print("HUNGER OVERLAY COMPLETE: stage=");
-  Serial.print(currentStage);
-  Serial.print(" completed=");
-  Serial.print(hungerRequestsShown);
-  Serial.print("/");
-  Serial.println(HUNGER_REQUESTS_PER_STAGE);
+  tandoLog.print("HUNGER OVERLAY COMPLETE: stage=");
+  tandoLog.print(currentStage);
+  tandoLog.print(" completed=");
+  tandoLog.print(hungerRequestsShown);
+  tandoLog.print("/");
+  tandoLog.println(HUNGER_REQUESTS_PER_STAGE);
 
   savePersistentState(now);
 
@@ -353,7 +354,7 @@ void updateHungerRequestScheduler(uint32_t now) {
         (long)CARE_REQUEST_COLLISION_DEFER_MAX_MS + 1L
       );
       nextHungerRequestAt = stageWall + deferMs;
-      Serial.println("CARE REQUEST COLLISION -> PET REQUEST GETS THIS SLOT");
+      tandoLog.println("CARE REQUEST COLLISION -> PET REQUEST GETS THIS SLOT");
       return;
     }
 
@@ -409,15 +410,15 @@ void scheduleNextPetRequest(uint32_t now, bool retrySoon) {
     ? (nextPetRequestAt - stageWall)
     : 0;
 
-  Serial.print("PET REQUEST SCHEDULED: stage=");
-  Serial.print(currentStage);
-  Serial.print(" slot=");
-  Serial.print(petRequestSlot + 1);
-  Serial.print("/10 completed=");
-  Serial.print(petRequestsShown);
-  Serial.print("/10 in ");
-  Serial.print(delayMs / 1000UL);
-  Serial.println(" wall-s");
+  tandoLog.print("PET REQUEST SCHEDULED: stage=");
+  tandoLog.print(currentStage);
+  tandoLog.print(" slot=");
+  tandoLog.print(petRequestSlot + 1);
+  tandoLog.print("/10 completed=");
+  tandoLog.print(petRequestsShown);
+  tandoLog.print("/10 in ");
+  tandoLog.print(delayMs / 1000UL);
+  tandoLog.println(" wall-s");
 }
 
 void startPetRequestPrompt(uint32_t now, bool tracked) {
@@ -430,14 +431,14 @@ void startPetRequestPrompt(uint32_t now, bool tracked) {
   petRequestPromptStart = now;
   petRequestRetryPending = false;
 
-  Serial.print(tracked ? "*** PET REQUEST START " : "*** PET REQUEST PREVIEW ");
+  tandoLog.print(tracked ? "*** PET REQUEST START " : "*** PET REQUEST PREVIEW ");
   if (tracked) {
-    Serial.print(petRequestsShown + 1);
-    Serial.print("/");
-    Serial.print(PET_REQUESTS_PER_STAGE);
-    Serial.print(" ");
+    tandoLog.print(petRequestsShown + 1);
+    tandoLog.print("/");
+    tandoLog.print(PET_REQUESTS_PER_STAGE);
+    tandoLog.print(" ");
   }
-  Serial.println("- 10 s, affectionate eyes + ((heart)) alert ***");
+  tandoLog.println("- 10 s, affectionate eyes + ((heart)) alert ***");
 }
 
 void interruptTrackedPetRequestForRetry(uint32_t now) {
@@ -497,8 +498,8 @@ void satisfyPetRequestNeedForStage(uint32_t now) {
   petRequestRetryPending = false;
   nextPetRequestAt = 0;
 
-  Serial.print("PET REQUEST NEED SATISFIED - STAGE ");
-  Serial.println(currentStage);
+  tandoLog.print("PET REQUEST NEED SATISFIED - STAGE ");
+  tandoLog.println(currentStage);
 }
 
 void completeTrackedPetRequest(uint32_t now) {
@@ -516,12 +517,12 @@ void completeTrackedPetRequest(uint32_t now) {
   careRequestNextAllowedWallMs =
     getCurrentCareStageWallMs(now) + CARE_REQUEST_VISUAL_COOLDOWN_MS;
 
-  Serial.print("PET REQUEST COMPLETE: stage=");
-  Serial.print(currentStage);
-  Serial.print(" completed=");
-  Serial.print(petRequestsShown);
-  Serial.print("/");
-  Serial.println(PET_REQUESTS_PER_STAGE);
+  tandoLog.print("PET REQUEST COMPLETE: stage=");
+  tandoLog.print(currentStage);
+  tandoLog.print(" completed=");
+  tandoLog.print(petRequestsShown);
+  tandoLog.print("/");
+  tandoLog.println(PET_REQUESTS_PER_STAGE);
 
   savePersistentState(now);
 

@@ -1,4 +1,5 @@
 #include "Reactions.h"
+#include "Diagnostics.h"
 #include "TandoConfig.h"
 #include "Demo.h"
 #include "CareRequests.h"
@@ -41,7 +42,7 @@ void setupReactionLed() {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   bool ok = ledcAttach(REACTION_LED_PIN, LED_PWM_FREQ, LED_PWM_RES_BITS);
   if (!ok) {
-    Serial.println("WARNING: LED PWM attach failed");
+    tandoLog.println("WARNING: LED PWM attach failed");
   }
 #else
   ledcSetup(LED_PWM_OLD_CHANNEL, LED_PWM_FREQ, LED_PWM_RES_BITS);
@@ -160,7 +161,7 @@ void startPetReaction(uint32_t now) {
   blinkStart = 0;
   nextBlink = now + 5600UL + (uint32_t)random(0, 1800);
 
-  Serial.println("PET REACTION - CLEAR AFFECTIONATE UP LOOK");
+  tandoLog.println("PET REACTION - CLEAR AFFECTIONATE UP LOOK");
 }
 
 void startFoodReaction(uint32_t now) {
@@ -169,7 +170,7 @@ void startFoodReaction(uint32_t now) {
   reaction = R_FOOD;
   reactionStart = now;
   foodBlinkTriggered = false;
-  Serial.println("FOOD REACTION");
+  tandoLog.println("FOOD REACTION");
 }
 
 void startSleepReaction(uint32_t now) {
@@ -181,7 +182,7 @@ void startSleepReaction(uint32_t now) {
   sleepTagPresent = true;
   sleepWakeStart = 0;
 
-  Serial.println("SLEEP STATE ENTERED - WAITING FOR TAG REMOVAL");
+  tandoLog.println("SLEEP STATE ENTERED - WAITING FOR TAG REMOVAL");
 }
 
 void beginSleepWake(uint32_t now) {
@@ -190,7 +191,7 @@ void beginSleepWake(uint32_t now) {
 
   sleepTagPresent = false;
   sleepWakeStart = now;
-  Serial.println("SLEEP TAG REMOVED -> WAKE UP");
+  tandoLog.println("SLEEP TAG REMOVED -> WAKE UP");
 }
 
 void startConfusedReaction(uint32_t now) {
@@ -198,7 +199,7 @@ void startConfusedReaction(uint32_t now) {
   clearBlinkForExclusiveReaction();
   reaction = R_CONFUSED;
   reactionStart = now;
-  Serial.println("UNKNOWN RFID -> FRIENDLY CONFUSED REACTION");
+  tandoLog.println("UNKNOWN RFID -> FRIENDLY CONFUSED REACTION");
 }
 
 void startUnlockReaction(uint8_t stageNumber, uint32_t now) {
@@ -211,12 +212,12 @@ void startUnlockReaction(uint8_t stageNumber, uint32_t now) {
     reaction = R_UNLOCK2;
     reactionStart = now;
     triggerLedPulse(LED_STAGE_PEAK, 2, now);
-    Serial.println("*** STAGE 2 UNLOCK ***");
+    tandoLog.println("*** STAGE 2 UNLOCK ***");
   } else if (stageNumber == 3) {
     reaction = R_UNLOCK3;
     reactionStart = now;
     triggerLedPulse(LED_STAGE_PEAK, 2, now);
-    Serial.println("*** STAGE 3 UNLOCK ***");
+    tandoLog.println("*** STAGE 3 UNLOCK ***");
   }
 }
 
@@ -228,19 +229,19 @@ void startCompletionReaction(uint32_t now) {
   reaction = R_COMPLETE;
   reactionStart = now;
   triggerLedPulse(LED_COMPLETE_PEAK, 3, now);
-  Serial.println();
-  Serial.println("====================================");
-  Serial.println("TANDO DEMO COMPLETE - PROGRESS LOCKED");
+  tandoLog.println();
+  tandoLog.println("====================================");
+  tandoLog.println("TANDO DEMO COMPLETE - PROGRESS LOCKED");
   printProgressState();
-  Serial.println("Progress is now locked. Reactions remain active.");
-  Serial.println("====================================");
+  tandoLog.println("Progress is now locked. Reactions remain active.");
+  tandoLog.println("====================================");
 }
 
 void handlePetEvent(uint32_t now) {
   // PET is intentionally disabled while sleeping. This prevents capacitive
   // noise or a hand resting on the enclosure from earning hidden PET credit.
   if (reaction == R_SLEEP || pendingSleepVisual) {
-    Serial.println("PET IGNORED - SLEEP ACTIVE");
+    tandoLog.println("PET IGNORED - SLEEP ACTIVE");
     return;
   }
 
@@ -266,7 +267,7 @@ void handlePetEvent(uint32_t now) {
 void handleFoodEvent(uint8_t foodNumber, uint32_t now) {
   // A physical SLEEP tag owns the interaction state until it is removed.
   if (reaction == R_SLEEP || pendingSleepVisual) {
-    Serial.println("FOOD IGNORED - SLEEP ACTIVE");
+    tandoLog.println("FOOD IGNORED - SLEEP ACTIVE");
     return;
   }
 
@@ -281,9 +282,9 @@ void handleFoodEvent(uint8_t foodNumber, uint32_t now) {
   triggerLedPulse(LED_REACTION_PEAK, 1, now);
 
   if (foodNumber == 1) {
-    Serial.println("FOOD TAG 1 ACCEPTED");
+    tandoLog.println("FOOD TAG 1 ACCEPTED");
   } else {
-    Serial.println("FOOD TAG 2 ACCEPTED");
+    tandoLog.println("FOOD TAG 2 ACCEPTED");
   }
 
   registerCareCredit(CARE_FOOD_BIT, "FOOD", now);

@@ -2,6 +2,12 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.13.0-rc.1
+
+- Add one authenticated TLS-PSK console on TCP 3233. Stream application logs and status, replay up to 4096 bytes of current-boot history, and opt into live card identifiers for the session.
+- Share demo commands with USB. Require separate confirmation for remote progress erasure. Add restart and a two-minute Wi-Fi trial with confirmation on the new network. Unconfirmed changes stay in RAM.
+- Add a Windows console client using the existing pairing, Python with TLS-PSK and a separate derived console key. Keep the existing OTA protocol, NVS layout, pins and USB recovery.
+
 ## v0.12.0-rc.1
 
 - Add optional Wi-Fi station mode with authenticated ArduinoOTA, mDNS and USB network diagnostics. Keep the demo independent of association and reconnect attempts.
