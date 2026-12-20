@@ -24,6 +24,9 @@ static bool suspended, resetPending;
 static byte readerVersion, antennaBits, faultStreak, recentFaultCount;
 static uint32_t recentFaults[RFID_BURST_LIMIT];  // Newest first.
 static uint32_t polls, reads, faults, recoveries, lastRecovery;
+enum class Fault : byte { Registers, Timer, Wake, Select };
+static uint32_t registerErrors, timerErrors, wakeErrors, selectErrors, lastFaultAt;
+static byte lastStatus, lastError, lastIrq;
 static const char *lastFault = "none";
 
 void printRfidStatus() {
@@ -32,6 +35,21 @@ void printRfidStatus() {
                   resetPending, latchedUid.size != 0, (unsigned long)polls,
                   (unsigned long)reads, (unsigned long)faults,
                   (unsigned long)recoveries, lastFault);
+  tandoLog.printf("RC522 errors registers=%lu timer=%lu wake=%lu select=%lu lastMs=%lu status=%u err=%02X irq=%02X\n",
+                  (unsigned long)registerErrors, (unsigned long)timerErrors,
+                  (unsigned long)wakeErrors, (unsigned long)selectErrors,
+                  (unsigned long)lastFaultAt, unsigned(lastStatus),
+                  unsigned(lastError), unsigned(lastIrq));
+}
+
+// MFRC522::PCD_Init sets 25 us per tick. Limit only the ATQA wait:
+// late spurious frames must not extend the initial presence check.
+static constexpr uint16_t wakeTicks = 100;
+static constexpr uint16_t normalTicks = 1000;
+
+static void setReaderTimer(uint16_t ticks) {
+  rfid.PCD_WriteRegister(MFRC522::TReloadRegH, byte(ticks >> 8));
+  rfid.PCD_WriteRegister(MFRC522::TReloadRegL, byte(ticks));
 }
 
 static bool readerResponding() {
@@ -46,8 +64,8 @@ static bool readerResponding() {
          !(rfid.PCD_ReadRegister(MFRC522::RxModeReg) & 0xfc) &&
          rfid.PCD_ReadRegister(MFRC522::TModeReg) == 0x80 &&
          rfid.PCD_ReadRegister(MFRC522::TPrescalerReg) == 0xa9 &&
-         rfid.PCD_ReadRegister(MFRC522::TReloadRegH) == 0x03 &&
-         rfid.PCD_ReadRegister(MFRC522::TReloadRegL) == 0xe8;
+         rfid.PCD_ReadRegister(MFRC522::TReloadRegH) == byte(normalTicks >> 8) &&
+         rfid.PCD_ReadRegister(MFRC522::TReloadRegL) == byte(normalTicks);
 }
 
 static void initReader() {
@@ -57,10 +75,20 @@ static void initReader() {
   tandoLog.println(readerResponding() ? "RC522 READY" : "RC522 CHECK FAILED");
 }
 
-static void readerFault(const char *reason, uint32_t now) {
+static void readerFault(Fault kind, uint32_t now, byte status) {
+  // Capture before another command can clear the chip's error bits.
+  lastFaultAt = now;
+  lastStatus = status;
+  lastError = rfid.PCD_ReadRegister(MFRC522::ErrorReg);
+  lastIrq = rfid.PCD_ReadRegister(MFRC522::ComIrqReg);
+  switch (kind) {
+    case Fault::Registers: ++registerErrors; lastFault = "registers"; break;
+    case Fault::Timer: ++timerErrors; lastFault = "timer"; break;
+    case Fault::Wake: ++wakeErrors; lastFault = "wake"; break;
+    case Fault::Select: ++selectErrors; lastFault = "select"; break;
+  }
   rfidNoCardSince = 0;  // A failed transaction is not proof of removal.
   ++faults;
-  lastFault = reason;
   if (faultStreak < RFID_FAILURE_LIMIT) ++faultStreak;
   // Empty polls break the streak, but a failed SELECT interleaved with
   // empty polls can otherwise keep the previous tag latched forever.
@@ -72,7 +100,7 @@ static void readerFault(const char *reason, uint32_t now) {
   ++recoveries;
   lastRecovery = now;
   tandoLog.printf("RC522 RECOVERY cause=%s ver=%02X antenna=%u\n",
-                  reason, unsigned(readerVersion), unsigned(antennaBits));
+                  lastFault, unsigned(readerVersion), unsigned(antennaBits));
   // Only reset the reader. Let its oscillator settle until the next poll.
   digitalWrite(RFID_RST, LOW);
   delayMicroseconds(5);
@@ -140,7 +168,7 @@ void updateRFID(uint32_t now) {
     --recentFaultCount;
   }
   if (!readerResponding()) {
-    readerFault("registers", now);
+    readerFault(Fault::Registers, now, 0xff);  // No PICC command issued.
     return;
   }
 
@@ -148,11 +176,13 @@ void updateRFID(uint32_t now) {
   // (chip TimerIRq) and a host deadline with no response from the reader.
   byte atqa[2];
   byte size = sizeof(atqa);
+  setReaderTimer(wakeTicks);
   MFRC522::StatusCode status = rfid.PICC_WakeupA(atqa, &size);
+  setReaderTimer(normalTicks);  // Restore on all paths, including a collision or timeout.
   if (status == MFRC522::STATUS_TIMEOUT) {
     const byte irq = rfid.PCD_ReadRegister(MFRC522::ComIrqReg);
     if (!(irq & 0x01) || irq == 0xff) {
-      readerFault("timer", now);
+      readerFault(Fault::Timer, now, status);
       return;
     }
     faultStreak = 0;
@@ -162,11 +192,13 @@ void updateRFID(uint32_t now) {
     return;
   }
   if (status != MFRC522::STATUS_OK && status != MFRC522::STATUS_COLLISION) {
-    readerFault("wake", now);
+    readerFault(Fault::Wake, now, status);
     return;
   }
-  if (!rfid.PICC_ReadCardSerial()) {
-    readerFault("select", now);
+  // PICC_ReadCardSerial() discards the reason for a failed selection.
+  status = rfid.PICC_Select(&rfid.uid);
+  if (status != MFRC522::STATUS_OK) {
+    readerFault(Fault::Select, now, status);
     return;
   }
   ++reads;

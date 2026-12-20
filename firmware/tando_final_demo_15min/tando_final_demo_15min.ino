@@ -14,8 +14,8 @@
 
 #define TANDO_VERSION_MAJOR 0
 #define TANDO_VERSION_MINOR 17
-#define TANDO_VERSION_PATCH 2
-#define TANDO_VERSION "0.17.2-rc.1"
+#define TANDO_VERSION_PATCH 3
+#define TANDO_VERSION "0.17.3-rc.1"
 
 // Tando firmware entry point; subsystem state is owned by its modules.
 uint32_t lastFrame = 0;

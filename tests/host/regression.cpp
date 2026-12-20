@@ -358,6 +358,33 @@ static int checkIntermittentReader() {
   return 0;
 }
 
+static int checkWakeWindow() {
+  uint32_t t = 100000;
+  const unsigned initial = faults;
+  const unsigned oldWake = wakeErrors;
+  const unsigned oldReads = reads;
+  rfid.card = nullptr;
+  rfid.malformed = true;
+  rfid.wakeTicks = 540;  // Late empty frame around 13.5 ms.
+  for (int i = 0; i < 50; ++i) updateRFID(t += 100);
+  CHECK(faults == initial && reads == oldReads && !resetPending);
+  CHECK(rfid.reloadHigh == 3 && rfid.reloadLow == 0xe8);
+  rfid.wakeTicks = 12;
+  updateRFID(t += 100);  // Early malformed frames must remain visible.
+  CHECK(wakeErrors == oldWake + 1 && lastStatus == MFRC522::STATUS_ERROR);
+  CHECK(lastFaultAt == t && rfid.reloadHigh == 3 && rfid.reloadLow == 0xe8);
+  rfid.malformed = false;
+  rfid.card = FOOD1_UID;
+  updateRFID(t += 100);
+  CHECK(reads == oldReads + 1 && faults == initial + 1);
+  CHECK(faults == registerErrors + timerErrors + wakeErrors + selectErrors);
+  rfid.card = nullptr;
+  updateRFID(t += 100);
+  updateRFID(t += 600);
+  CHECK(!latchedUid.size);
+  return 0;
+}
+
 int main() {
   setupDemoStorage();
   setupTouch();
@@ -463,6 +490,8 @@ int main() {
   failure = checkReaderRecovery();
   if (failure) return failure;
   failure = checkIntermittentReader();
+  if (failure) return failure;
+  failure = checkWakeWindow();
   if (failure) return failure;
   return checkChargerSleep();
 }

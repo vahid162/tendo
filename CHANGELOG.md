@@ -2,6 +2,12 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.17.3-rc.1
+
+- Limit the initial RC522 WUPA response window to about 2.5 ms to reduce late empty frames observed without a tag. Restore the library's 25 ms timer before selection and all other operations.
+- Report separate register, timer, wake and selection fault counts, plus the last fault time, library status and chip error and interrupt registers. Preserve the existing recovery rules.
+- Test late empty frames, early malformed replies, timer restoration and successful tag selection.
+
 ## v0.17.2-rc.1
 
 - Recover the RC522 after five faults in four seconds without a successful UID read, including errors interleaved with normal empty polls. Keep the three-consecutive-fault trigger and five-second reset cooldown.
