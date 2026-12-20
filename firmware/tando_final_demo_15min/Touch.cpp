@@ -76,7 +76,7 @@ void updateTouch(uint32_t now) {
     tandoLog.println(stableHigh ? "TTP223 HIGH" : "TTP223 LOW");
   }
 
-  // A falling edge exactly at 1000 ms also completes the hold. Do not
+  // A falling edge exactly at the hold threshold also completes the hold. Do not
   // include any part of the LOW debounce interval in the measured time.
   if (blockedBySleep()) {
     if (rawHigh || stableHigh) waitForRelease = true;

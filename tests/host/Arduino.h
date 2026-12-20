@@ -31,6 +31,7 @@ inline uint32_t analogReadMilliVolts(int pin) { return pin == 9 ? powerMv : 0; }
 static void (*edgeHandler)();
 inline uint32_t millis() { return tick; }
 inline void delay(unsigned) {}
+inline void delayMicroseconds(unsigned) {}
 inline void pinMode(int, int) {}
 inline int digitalRead(int pin) { return pin == 8 && level; }
 inline int digitalPinToInterrupt(int pin) { return pin; }

@@ -6,6 +6,7 @@
 #include "CareRequests.h"
 #include "Eyes.h"
 #include "Touch.h"
+#include "Rfid.h"
 #include "Wireless.h"
 
 // Serial diagnostics and previews call the same subsystem APIs as real inputs.
@@ -21,6 +22,7 @@ void printDemoStatus(uint32_t now) {
   tandoLog.printf("Charger GPIO%u mv=%lu raw=%u connected=%d sleepTag=%d sleepHeld=%d\n",
                   unsigned(CHARGER_SENSE_PIN), (unsigned long)chargerMilliVolts(),
                   unsigned(analogRead(CHARGER_SENSE_PIN)), chargerConnected(), sleepTagPresent, sleepHeld());
+  printRfidStatus();
   tandoLog.print("Demo started: ");
   tandoLog.println(demoStarted ? "YES" : "NO");
   tandoLog.print("Clock running: ");

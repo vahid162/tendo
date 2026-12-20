@@ -116,7 +116,7 @@ const uint32_t CARE_REQUEST_COLLISION_DEFER_MAX_MS = 8UL * 1000UL;
 const uint32_t CARE_REQUEST_VISUAL_COOLDOWN_MS = 5UL * 1000UL;
 
 // TTP223 in momentary, active-HIGH mode. All times are in milliseconds.
-const uint32_t PET_MIN_MS = 1000;
+const uint32_t PET_MIN_MS = 500;
 const uint32_t DEBOUNCE_MS = 50;
 const uint32_t COOLDOWN_MS = 800;
 
@@ -128,3 +128,5 @@ constexpr uint32_t SLEEP_FRAME_MS = 125;
 constexpr uint32_t SLEEP_CPU_MHZ = 80;
 const uint32_t TOUCH_POLL_MS = 20;
 const uint32_t RFID_POLL_MS = 80;
+constexpr uint8_t RFID_FAILURE_LIMIT = 3;
+constexpr uint32_t RFID_RECOVERY_GAP_MS = 5000;

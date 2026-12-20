@@ -2,6 +2,12 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.17.1-rc.1
+
+- Distinguish normal empty-field timeouts from reader faults. Check RC522 registers, keep reset driven high, reinitialize after charger sleep and recover just the reader after repeated failures. Preserve held-card identity and rate-limit retries.
+- Report RC522 health counters in USB and Wi-Fi status. Electrical faults and ineffective RF fields may still require hardware troubleshooting.
+- Reduce the TTP223 hold from 1000 ms to 500 ms. Keep debounce, cooldown and release requirements.
+
 ## v0.17.0-rc.1
 
 - Suspend Wi-Fi, OTA, command processing, touch input, the RC522 and the reaction LED on confirmed charger presence. Keep tag-only sleep connected.

@@ -534,7 +534,7 @@ Do not change these values unless explicitly requested.
 
 ## 19. Current PET Rules
 
-Use a momentary active-high TTP223 on GPIO8. Require 50 ms stability and a 1000 ms hold. Latch a single event per contact. Debounce release independently of the 800 ms cooldown. Block during sleep and pending sleep. A hold at boot or across sleep requires release. Preserve queued PET behavior.
+Use a momentary active-high TTP223 on GPIO8. Require 50 ms stability and a 500 ms hold. Latch a single event per contact. Debounce release independently of the 800 ms cooldown. Block during sleep and pending sleep. A hold at boot or across sleep requires release. Preserve queued PET behavior.
 
 ## 19A. Stage-Aware Care Request Scheduler
 

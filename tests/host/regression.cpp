@@ -237,10 +237,63 @@ static int checkChargerSleep() {
   return 0;
 }
 
+static int checkReaderRecovery() {
+  for (uint32_t t = 20000; t < 30000; t += RFID_POLL_MS) updateRFID(t);
+  CHECK(faults == 0 && recoveries == 0);
+  rfid.antenna = false;
+  updateRFID(30000);
+  updateRFID(30080);
+  CHECK(!resetPending);
+  updateRFID(30160);
+  CHECK(resetPending && recoveries == 1);
+  updateRFID(30240);
+  CHECK(!resetPending && rfid.antenna && rfid.initialized == 1);
+  rfid.irq = 0;
+  updateRFID(30320);
+  updateRFID(30400);
+  updateRFID(30480);
+  CHECK(!resetPending && recoveries == 1);
+  updateRFID(35160);
+  CHECK(resetPending && recoveries == 2);
+  updateRFID(35240);
+  CHECK(!resetPending && rfid.irq == 1);
+  rfid.card = SLEEP_UID;
+  updateRFID(36000);
+  CHECK(sleepTagPresent && reaction == R_SLEEP);
+  const uint32_t start = reactionStart;
+  rfid.selectError = true;
+  updateRFID(41000);
+  updateRFID(41600);
+  updateRFID(41700);
+  CHECK(sleepTagPresent && resetPending);
+  updateRFID(41800);
+  updateRFID(41900);
+  CHECK(!resetPending && sleepTagPresent && reactionStart == start);
+  rfid.version = 0xff;
+  updateRFID(47000);
+  updateRFID(47080);
+  updateRFID(47160);
+  CHECK(resetPending && recoveries == 4);
+  suspendRfid();
+  const unsigned oldPolls = polls;
+  updateRFID(48000);
+  CHECK(suspended && rfid.poweredDown && polls == oldPolls);
+  rfid.version = 0x92;
+  resumeRfid();
+  CHECK(!resetPending && !suspended && rfid.antenna);
+  rfid.card = nullptr;
+  updateRFID(48100);
+  updateRFID(48600);
+  CHECK(!sleepTagPresent && sleepWakeStart == 48600);
+  updateReaction(48600 + SLEEP_WAKE_MS);
+  CHECK(reaction == R_NONE);
+  return 0;
+}
+
 int main() {
   setupDemoStorage();
   setupTouch();
-  CHECK(edgeHandler && PET_MIN_MS == 1000);
+  CHECK(edgeHandler && PET_MIN_MS == 500);
   int failure = checkIdleEyes();
   if (failure) return failure;
   failure = checkCareEyes();
@@ -249,7 +302,7 @@ int main() {
   setupTouch();
   edge(100, true);
   poll(165);
-  edge(1099, false);
+  edge(599, false);
   poll(1120);
   poll(1150);
   CHECK(reaction == R_NONE);
@@ -257,10 +310,10 @@ int main() {
   // The actual falling edge is between polls.
   edge(1200, true);
   poll(1260);
-  poll(2199);
+  poll(1699);
   CHECK(reaction == R_NONE);
-  edge(2200, false);
-  poll(2220);
+  edge(1700, false);
+  poll(1720);
   CHECK(reaction == R_PET && visualCredits == 1);
   updateEyeTargets(3100);
   CHECK(leftEye.targetX > 10 && rightEye.targetX < -10);
@@ -270,10 +323,12 @@ int main() {
   poll(2250);
   edge(2260, true);
   poll(2310);
-  poll(3260);
-  CHECK(reactionStart == 3260 && visualCredits == 1);
+  poll(2759);
+  CHECK(reactionStart == 1720);
+  poll(2760);
+  CHECK(reactionStart == 2760 && visualCredits == 1);
   poll(5000);
-  CHECK(reactionStart == 3260);
+  CHECK(reactionStart == 2760);
   edge(5100, false);
   poll(5170);
   updateReaction(8200);
@@ -311,9 +366,9 @@ int main() {
   poll(11760);
   edge(0xffffff00u, true);
   poll(0xffffff40u);
-  poll(743);
+  poll(243);
   CHECK(!pendingPetVisual);
-  poll(744);
+  poll(244);
   CHECK(pendingPetVisual);
 
   // Lose power before the journal or after each individual key write.
@@ -334,5 +389,10 @@ int main() {
   setupDemoStorage();
   CHECK(prefs.active == 1 && visualCredits == 0);
   CHECK(prefs.stores[0].fields[0] == 3 && prefs.stores[0].fields[3] == 1);
+  rfid.card = nullptr;
+  reaction = R_NONE;
+  pendingPetVisual = false;
+  failure = checkReaderRecovery();
+  if (failure) return failure;
   return checkChargerSleep();
 }
