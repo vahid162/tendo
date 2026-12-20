@@ -21,7 +21,8 @@ static Tag afterWake = Tag::None;
 static bool rfidLatchedIsSleep = false;
 static uint32_t rfidNoCardSince = 0;
 static bool suspended, resetPending;
-static byte readerVersion, antennaBits, faultStreak;
+static byte readerVersion, antennaBits, faultStreak, recentFaultCount;
+static uint32_t recentFaults[RFID_BURST_LIMIT];  // Newest first.
 static uint32_t polls, reads, faults, recoveries, lastRecovery;
 static const char *lastFault = "none";
 
@@ -39,12 +40,19 @@ static bool readerResponding() {
   return readerVersion != 0 && readerVersion != 0xff && antennaBits == 3 &&
          !(rfid.PCD_ReadRegister(MFRC522::CommandReg) & 0x10) &&
          (rfid.PCD_ReadRegister(MFRC522::TxASKReg) & 0x40) &&
-         (rfid.PCD_ReadRegister(MFRC522::TModeReg) & 0x80);
+         // Match the rates and 25 ms timer written by MFRC522::PCD_Init.
+         // A working timer alone cannot detect a wrong receive rate.
+         !(rfid.PCD_ReadRegister(MFRC522::TxModeReg) & 0xf8) &&
+         !(rfid.PCD_ReadRegister(MFRC522::RxModeReg) & 0xfc) &&
+         rfid.PCD_ReadRegister(MFRC522::TModeReg) == 0x80 &&
+         rfid.PCD_ReadRegister(MFRC522::TPrescalerReg) == 0xa9 &&
+         rfid.PCD_ReadRegister(MFRC522::TReloadRegH) == 0x03 &&
+         rfid.PCD_ReadRegister(MFRC522::TReloadRegL) == 0xe8;
 }
 
 static void initReader() {
   rfid.PCD_Init();
-  faultStreak = 0;
+  faultStreak = recentFaultCount = 0;
   resetPending = false;
   tandoLog.println(readerResponding() ? "RC522 READY" : "RC522 CHECK FAILED");
 }
@@ -54,8 +62,13 @@ static void readerFault(const char *reason, uint32_t now) {
   ++faults;
   lastFault = reason;
   if (faultStreak < RFID_FAILURE_LIMIT) ++faultStreak;
-  if (faultStreak < RFID_FAILURE_LIMIT ||
-      (recoveries && now - lastRecovery < RFID_RECOVERY_GAP_MS)) return;
+  // Empty polls break the streak, but a failed SELECT interleaved with
+  // empty polls can otherwise keep the previous tag latched forever.
+  if (recentFaultCount < RFID_BURST_LIMIT) ++recentFaultCount;
+  for (byte i = recentFaultCount - 1; i > 0; --i) recentFaults[i] = recentFaults[i - 1];
+  recentFaults[0] = now;
+  if (faultStreak < RFID_FAILURE_LIMIT && recentFaultCount < RFID_BURST_LIMIT) return;
+  if (recoveries && now - lastRecovery < RFID_RECOVERY_GAP_MS) return;
   ++recoveries;
   lastRecovery = now;
   tandoLog.printf("RC522 RECOVERY cause=%s ver=%02X antenna=%u\n",
@@ -123,6 +136,9 @@ void updateRFID(uint32_t now) {
   }
 
   ++polls;
+  while (recentFaultCount && now - recentFaults[recentFaultCount - 1] > RFID_BURST_MS) {
+    --recentFaultCount;
+  }
   if (!readerResponding()) {
     readerFault("registers", now);
     return;
@@ -154,7 +170,7 @@ void updateRFID(uint32_t now) {
     return;
   }
   ++reads;
-  faultStreak = 0;
+  faultStreak = recentFaultCount = 0;
   rfid.PICC_HaltA();
   rfid.PCD_StopCrypto1();
   rfidNoCardSince = 0;

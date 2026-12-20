@@ -129,4 +129,6 @@ constexpr uint32_t SLEEP_CPU_MHZ = 80;
 const uint32_t TOUCH_POLL_MS = 20;
 const uint32_t RFID_POLL_MS = 80;
 constexpr uint8_t RFID_FAILURE_LIMIT = 3;
+constexpr uint8_t RFID_BURST_LIMIT = 5;
+constexpr uint32_t RFID_BURST_MS = 4000;
 constexpr uint32_t RFID_RECOVERY_GAP_MS = 5000;

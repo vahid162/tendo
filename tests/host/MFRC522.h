@@ -7,7 +7,9 @@ struct MFRC522 {
   const byte *card;
   constexpr MFRC522(int, int) : uid{}, card(nullptr) {}
   static constexpr byte UNUSED_PIN = 255;
-  enum Register { VersionReg, TxControlReg, CommandReg, ComIrqReg, TxASKReg, TModeReg };
+  enum Register { VersionReg, TxControlReg, CommandReg, ComIrqReg, TxASKReg, TModeReg,
+                  TxModeReg, RxModeReg, TPrescalerReg, TReloadRegH, TReloadRegL };
+  byte rxMode = 0, reloadLow = 0xe8;
   byte version = 0x92, irq = 1;
   bool selectError = false;
   unsigned initialized = 0;
@@ -16,6 +18,8 @@ struct MFRC522 {
     antenna = true;
     poweredDown = false;
     irq = 1;
+    rxMode = 0;
+    reloadLow = 0xe8;
     selectError = false;
   }
   byte PCD_ReadRegister(Register reg) {
@@ -26,6 +30,11 @@ struct MFRC522 {
       case ComIrqReg: return irq;
       case TxASKReg: return 0x40;
       case TModeReg: return 0x80;
+      case TxModeReg: return 0;
+      case RxModeReg: return rxMode;
+      case TPrescalerReg: return 0xa9;
+      case TReloadRegH: return 3;
+      case TReloadRegL: return reloadLow;
     }
     return 0;
   }
@@ -34,7 +43,7 @@ struct MFRC522 {
   void PCD_AntennaOn() { antenna = true; }
   void PCD_SoftPowerDown() { poweredDown = true; }
   void PCD_SoftPowerUp() { poweredDown = false; }
-  StatusCode PICC_WakeupA(byte *, byte *) { return card && antenna && !poweredDown ? STATUS_OK : STATUS_TIMEOUT; }
+  StatusCode PICC_WakeupA(byte *, byte *) { return card && antenna && !poweredDown && !rxMode && reloadLow == 0xe8 ? STATUS_OK : STATUS_TIMEOUT; }
   bool PICC_ReadCardSerial() {
     if (!card || selectError) return false;
     uid.size = 4;

@@ -2,6 +2,12 @@
 
 All published Tando firmware versions are recorded here in newest-first order.
 
+## v0.17.2-rc.1
+
+- Recover the RC522 after five faults in four seconds without a successful UID read, including errors interleaved with normal empty polls. Keep the three-consecutive-fault trigger and five-second reset cooldown.
+- Verify the transmit and receive modes and timer settings to catch configuration changes even when the chip timer still expires.
+- Exercise intermittent faults, healthy reads, reader configuration loss, cooldown and clock wrap in host regression tests.
+
 ## v0.17.1-rc.1
 
 - Distinguish normal empty-field timeouts from reader faults. Check RC522 registers, keep reset driven high, reinitialize after charger sleep and recover just the reader after repeated failures. Preserve held-card identity and rate-limit retries.

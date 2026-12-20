@@ -15,7 +15,7 @@ static void poll(uint32_t time) {
   tick = time;
   updateTouch(time);
 }
-#define CHECK(expr) do { if (!(expr)) return __LINE__; } while (0)
+#define CHECK(expr) do { if (!(expr)) return (__LINE__ % 256) ? __LINE__ : 255; } while (0)
 
 static int checkIdleEyes() {
   // Idle animation must never paint PET cheeks or imitate its inward pose.
@@ -290,6 +290,74 @@ static int checkReaderRecovery() {
   return 0;
 }
 
+static int checkIntermittentReader() {
+  // Start after checkReaderRecovery has released the card.
+  const unsigned baseline = recoveries;
+  uint32_t t = 60000;
+  rfid.card = SLEEP_UID;
+  updateRFID(t);
+  CHECK(sleepHeld() && reaction == R_SLEEP);
+  // Every third poll fails at SELECT. Empty-field timeouts between
+  // failures used to prevent both recovery and release indefinitely.
+  for (unsigned i = 1; i <= 15; ++i) {
+    rfid.card = i % 3 == 0 ? FOOD1_UID : nullptr;
+    rfid.selectError = true;
+    updateRFID(t += 130);
+    CHECK(sleepHeld() && !sleepWakeStart);
+    CHECK(resetPending == (i == 15));
+  }
+  CHECK(recoveries == baseline + 1);
+  updateRFID(t += 130);
+  updateRFID(t += 130);
+  CHECK(!sleepHeld() && sleepWakeStart && afterWake == Tag::Food1);
+  updateReaction(t += SLEEP_WAKE_MS);
+  updateRFID(t += 130);
+  servicePendingUserReaction(t += 500);
+  CHECK(reaction == R_FOOD && !pendingFoodVisual && afterWake == Tag::None);
+  // Good reads of the same UID break the burst and never requeue food.
+  for (unsigned i = 0; i < 100; ++i) {
+    rfid.selectError = (i % 2 == 0);
+    updateRFID(t += 100);
+    CHECK(!resetPending && !pendingFoodVisual && recoveries == baseline + 1);
+  }
+  // Valid chip timer IRQ, but the receive speed is wrong.
+  rfid.rxMode = 0x10;
+  for (int i = 0; i < 3; ++i) updateRFID(t += 100);
+  CHECK(resetPending && recoveries == baseline + 2);
+  updateRFID(t += 100);
+  updateRFID(t += 100);
+  CHECK(!rfid.rxMode && !pendingFoodVisual && !resetPending);
+  rfid.card = nullptr;
+  updateRFID(t += 100);
+  updateRFID(t += 600);
+  CHECK(!latchedUid.size);
+  // Sparse errors must expire even without a valid tag.
+  for (int i = 0; i < 12; ++i) {
+    rfid.irq = 0;
+    updateRFID(t += 2000);
+    rfid.irq = 1;
+    updateRFID(t += 100);
+    CHECK(!resetPending);
+  }
+  // Verify the burst window across millis() wrap and the reset cooldown.
+  t = 0xfffffe00u;
+  for (int i = 0; i < 9; ++i) {
+    rfid.irq = i % 2;
+    updateRFID(t += 100);
+  }
+  CHECK(resetPending && recoveries == baseline + 3);
+  updateRFID(t += 100);
+  rfid.reloadLow = 1;
+  for (int i = 0; i < 48; ++i) updateRFID(t += 100);
+  CHECK(!resetPending);
+  updateRFID(t += 100);
+  CHECK(resetPending && recoveries == baseline + 4);
+  updateRFID(t += 100);
+  updateRFID(t += 100);
+  CHECK(!resetPending && rfid.reloadLow == 0xe8 && !latchedUid.size);
+  return 0;
+}
+
 int main() {
   setupDemoStorage();
   setupTouch();
@@ -393,6 +461,8 @@ int main() {
   reaction = R_NONE;
   pendingPetVisual = false;
   failure = checkReaderRecovery();
+  if (failure) return failure;
+  failure = checkIntermittentReader();
   if (failure) return failure;
   return checkChargerSleep();
 }
